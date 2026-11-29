@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 
-namespace REVision.DeviceManager;
+namespace RGRV101DC;
 
 internal static class Program
 {
@@ -30,7 +30,7 @@ internal sealed record Device(string Serial, string State, string Model, string 
 
 internal sealed partial class MainForm : Form
 {
-    readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "REVision", "DeviceManager");
+    readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RGRV101DC", "DeviceManager");
     readonly List<SavedDevice> saved = new();
     readonly List<Device> devices = new();
     readonly List<string> mdnsEndpoints = new();
@@ -47,12 +47,16 @@ internal sealed partial class MainForm : Form
 
     public MainForm()
     {
-        Text = "RE:Vision Device Manager";
+        Text = "RGRV101DC — Rokid Control Center";
         Width = 1080; Height = 720; MinimumSize = new Size(850, 580);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(12, 12, 12); ForeColor = Color.White;
         Font = new Font("Segoe UI", 9F);
         Directory.CreateDirectory(dataDir);
+        var legacyDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "REVision", "DeviceManager");
+        var legacyProfiles = Path.Combine(legacyDataDir, "devices.json");
+        var currentProfiles = Path.Combine(dataDir, "devices.json");
+        if (!File.Exists(currentProfiles) && File.Exists(legacyProfiles)) File.Copy(legacyProfiles, currentProfiles);
         adb = new[] {
             Path.Combine(AppContext.BaseDirectory, "platform-tools", "adb.exe"),
             Path.Combine(AppContext.BaseDirectory, "adb.exe"),
@@ -75,7 +79,7 @@ internal sealed partial class MainForm : Form
         Controls.Add(root);
 
         var header = new Panel { Dock = DockStyle.Fill };
-        header.Controls.Add(new Label { Text = "RE:Vision Device Manager", Font = new Font("Segoe UI Semibold", 16), AutoSize = true, ForeColor = Color.White, Location = new Point(0, 4) });
+        header.Controls.Add(new Label { Text = "RGRV101DC — Rokid Control Center", Font = new Font("Segoe UI Semibold", 16), AutoSize = true, ForeColor = Color.White, Location = new Point(0, 4) });
         header.Controls.Add(new Label { Text = "Rokid  •  ADB  •  scrcpy  •  APK  •  диагностика", AutoSize = true, ForeColor = Color.Silver, Location = new Point(330, 15) });
         root.Controls.Add(header, 0, 0);
 
@@ -141,6 +145,7 @@ internal sealed partial class MainForm : Form
         screenHost.DragEnter += ApkDragEnter; screenHost.DragDrop += ApkDragDrop;
         apkPathBox.DragEnter += ApkDragEnter; apkPathBox.DragDrop += ApkDragDrop;
         BuildAppsTab();
+        BuildAiuiTab();
         BuildFilesTab();
         BuildControlsTab();
         BuildDiagnosticsTab();
@@ -686,7 +691,7 @@ internal sealed partial class MainForm : Form
 
     void ExportText()
     {
-        using var d = new SaveFileDialog { Filter = "Текстовый журнал (*.txt)|*.txt", FileName = "revision-device-manager.log.txt" };
+        using var d = new SaveFileDialog { Filter = "Текстовый журнал (*.txt)|*.txt", FileName = "rgrv101dc.log.txt" };
         if (d.ShowDialog(this) != DialogResult.OK) return;
         File.WriteAllText(d.FileName, log.Text, new UTF8Encoding(true));
         status.Text = "TXT сохранён.";
@@ -694,7 +699,7 @@ internal sealed partial class MainForm : Form
 
     void ExportJson()
     {
-        using var d = new SaveFileDialog { Filter = "JSON (*.json)|*.json", FileName = "revision-device-diagnostics.json" };
+        using var d = new SaveFileDialog { Filter = "JSON (*.json)|*.json", FileName = "rgrv101dc-diagnostics.json" };
         if (d.ShowDialog(this) != DialogResult.OK) return;
         var report = new { createdUtc = DateTime.UtcNow, adbPath = adb, savedDevices = saved, connectedDevices = devices, log = log.Text };
         File.WriteAllText(d.FileName, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
@@ -720,7 +725,7 @@ internal sealed partial class MainForm : Form
 
     static string Ask(string caption, string initial)
     {
-        using var f = new Form { Text = "RE:Vision", Width = 550, Height = 165, StartPosition = FormStartPosition.CenterParent, BackColor = Color.FromArgb(18, 18, 18), ForeColor = Color.White, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
+        using var f = new Form { Text = "RGRV101DC", Width = 550, Height = 165, StartPosition = FormStartPosition.CenterParent, BackColor = Color.FromArgb(18, 18, 18), ForeColor = Color.White, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
         var l = new Label { Text = caption, Left = 12, Top = 12, Width = 510, Height = 30 };
         var t = new TextBox { Text = initial, Left = 12, Top = 48, Width = 510, BackColor = Color.FromArgb(35, 35, 35), ForeColor = Color.White };
         var ok = new Button { Text = "OK", Left = 360, Top = 85, Width = 75, DialogResult = DialogResult.OK };
