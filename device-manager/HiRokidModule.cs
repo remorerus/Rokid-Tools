@@ -43,6 +43,7 @@ internal sealed partial class MainForm
         AddHiPage("AI-сервисы и переводчик", BuildHiServices());
         AddHiPage("Мобильные мосты", BuildHiMobile());
         AddHiPage("Диагностика", BuildHiDiagnostics());
+        AddHiPage("BLE-канал", BuildHiBleDiagnostics());
         hiRokidTabs.SelectedIndex = 0;
     }
 
