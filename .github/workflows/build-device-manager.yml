@@ -1,0 +1,37 @@
+name: Build RE-Vision Device Manager
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "device-manager/**"
+      - ".github/workflows/build-device-manager.yml"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Download Android platform-tools
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile "$env:RUNNER_TEMP\platform-tools.zip"
+          Expand-Archive "$env:RUNNER_TEMP\platform-tools.zip" "$env:RUNNER_TEMP\platform-tools"
+      - name: Publish application
+        shell: pwsh
+        run: |
+          dotnet publish device-manager/REVISION.DeviceManager.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+          New-Item -ItemType Directory -Force publish/platform-tools | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\platform-tools\platform-tools\adb.exe" publish/platform-tools/
+          Copy-Item "$env:RUNNER_TEMP\platform-tools\platform-tools\AdbWinApi.dll" publish/platform-tools/
+          Copy-Item "$env:RUNNER_TEMP\platform-tools\platform-tools\AdbWinUsbApi.dll" publish/platform-tools/
+          Compress-Archive -Path publish/* -DestinationPath RE-Vision-Device-Manager-preview.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RE-Vision-Device-Manager-preview
+          path: RE-Vision-Device-Manager-preview.zip
+          if-no-files-found: error
+          retention-days: 14
