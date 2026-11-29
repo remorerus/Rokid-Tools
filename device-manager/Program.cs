@@ -38,6 +38,7 @@ internal sealed class MainForm : Form
     readonly TextBox log = new();
     readonly Label status = new();
     readonly string adb;
+    Process? logcatProcess;
 
     public MainForm()
     {
@@ -55,6 +56,7 @@ internal sealed class MainForm : Form
         LoadSaved();
         BuildUi();
         Shown += async (_, _) => await RefreshDevices();
+        FormClosing += (_, _) => StopLogcat(false);
     }
 
     void BuildUi()
@@ -108,6 +110,8 @@ internal sealed class MainForm : Form
         Button(bar, "Новое сопряжение / восстановить", PairNew);
         Button(bar, "Забыть устройство", Forget);
         Button(bar, "Быстрые команды", ShowQuickCommands);
+        Button(bar, "Запустить Logcat", StartLogcat);
+        Button(bar, "Остановить Logcat", () => StopLogcat(true));
         Button(bar, "Выделить весь журнал", SelectAllLog);
         Button(bar, "Копировать выделенное", CopySelectedLog);
         Button(bar, "Копировать весь журнал", CopyLog);
@@ -393,6 +397,106 @@ internal sealed class MainForm : Form
             : "Не удалось открыть раздел: " + r.Output;
     }
 
+    void StartLogcat()
+    {
+        if (logcatProcess is { HasExited: false })
+        {
+            status.Text = "Logcat уже запущен.";
+            return;
+        }
+        var i = grid.CurrentRow?.Index ?? -1;
+        if (i < 0 || i >= devices.Count)
+        {
+            MessageBox.Show(this, "Сначала выберите подключённое устройство.");
+            return;
+        }
+        var d = devices[i];
+        if (d.State != "device")
+        {
+            MessageBox.Show(this, "Устройство не авторизовано или недоступно: " + d.State);
+            return;
+        }
+        if (!File.Exists(adb))
+        {
+            MessageBox.Show(this, "Не найден adb.exe: " + adb);
+            return;
+        }
+
+        try
+        {
+            var psi = new ProcessStartInfo(adb)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            psi.ArgumentList.Add("-s");
+            psi.ArgumentList.Add(d.Serial);
+            psi.ArgumentList.Add("logcat");
+            psi.ArgumentList.Add("-v");
+            psi.ArgumentList.Add("time");
+
+            var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            process.OutputDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrEmpty(e.Data)) WriteLog("[LOGCAT " + d.Serial + "] " + e.Data);
+            };
+            process.ErrorDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrEmpty(e.Data)) WriteLog("[LOGCAT stderr " + d.Serial + "] " + e.Data);
+            };
+            process.Exited += (_, _) =>
+            {
+                if (!IsDisposed && IsHandleCreated)
+                    BeginInvoke(new Action(() =>
+                    {
+                        if (ReferenceEquals(logcatProcess, process)) logcatProcess = null;
+                        WriteLog("[LOGCAT] Процесс завершён, exit=" + process.ExitCode);
+                        status.Text = "Logcat остановлен.";
+                    }));
+            };
+
+            if (!process.Start())
+            {
+                WriteLog("[LOGCAT] Не удалось запустить процесс.");
+                return;
+            }
+            logcatProcess = process;
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            WriteLog("[LOGCAT] Запущен для " + d.Serial + ". Полный поток сохраняется в журнал.");
+            status.Text = "Logcat активен: " + d.Serial;
+        }
+        catch (Exception ex)
+        {
+            logcatProcess = null;
+            WriteLog("[LOGCAT] Ошибка запуска: " + ex.Message);
+            status.Text = "Не удалось запустить Logcat.";
+        }
+    }
+
+    void StopLogcat(bool writeStatus)
+    {
+        var process = logcatProcess;
+        logcatProcess = null;
+        if (process == null) return;
+        try
+        {
+            if (!process.HasExited) process.Kill(true);
+            process.Dispose();
+        }
+        catch (Exception ex)
+        {
+            if (writeStatus) WriteLog("[LOGCAT] Ошибка остановки: " + ex.Message);
+        }
+        if (writeStatus)
+        {
+            WriteLog("[LOGCAT] Остановка запрошена.");
+            status.Text = "Logcat остановлен.";
+        }
+    }
+
     void SelectAllLog()
     {
         log.Focus();
@@ -442,6 +546,14 @@ internal sealed class MainForm : Form
         if (log.IsDisposed) return;
         if (InvokeRequired) { BeginInvoke(new Action(() => WriteLog(message))); return; }
         log.AppendText(line + Environment.NewLine);
+        // Keep the visible UI buffer bounded; the complete journal remains on disk.
+        if (log.TextLength > 1_000_000)
+        {
+            log.Select(0, Math.Min(250_000, log.TextLength));
+            log.SelectedText = "";
+            log.SelectionStart = log.TextLength;
+            log.ScrollToCaret();
+        }
     }
 
     static string Ask(string caption, string initial)
