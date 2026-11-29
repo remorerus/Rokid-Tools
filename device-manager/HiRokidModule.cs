@@ -35,6 +35,7 @@ internal sealed partial class MainForm
         AddHiPage("AIUI и агенты", BuildHiAiui());
         AddHiPage("Медиатека", BuildHiMedia());
         AddHiPage("Ресурсы Hi Rokid", BuildHiResources());
+        AddHiPage("AI-сервисы и переводчик", BuildHiServices());
         AddHiPage("Мобильные мосты", BuildHiMobile());
         AddHiPage("Диагностика", BuildHiDiagnostics());
         hiRokidTabs.SelectedIndex = 0;
@@ -303,6 +304,24 @@ internal sealed partial class MainForm
         HiButton(bar, "Открыть документацию AIX CLI", () => OpenHiUrl("https://open.rokid.com/aiui/tools/cli?lang=en-US&version=latest"));
         HiButton(bar, "Открыть документацию Rokid SDK", () => OpenHiUrl("https://developerdoc.rokid.com/sdk?lang=en"));
         HiButton(bar, "Проверить локальный AIX инвентарь", async () => { await RefreshHiAixInventory(); hiRokidTabs.SelectedTab = hiRokidTabs.TabPages.Cast<TabPage>().FirstOrDefault(t => t.Text == "AIUI и агенты"); });
+        p.Controls.Add(body); p.Controls.Add(bar); p.Controls.Add(title);
+        return p;
+    }
+
+
+    Control BuildHiServices()
+    {
+        var p = HiPanel();
+        var title = new Label { Text = "AI-сервисы, ассистент и переводчик", Dock = DockStyle.Top, Height = 38,
+            Font = new Font("Segoe UI Semibold", 14), ForeColor = Color.White };
+        var body = HiLabel(
+            "В Hi Rokid доступны функции AI-ассистента, AI-сервисов, выбора ассистента и перевода. Их активация зависит от региона, версии приложения, учётной записи, сетевого доступа и доступных сервисов Rokid.\r\n\r\n" +
+            "Эта панель не отправляет команды в закрытые облачные сервисы и не имитирует перевод. Для штатного запуска AI-функций используйте официальный Hi Rokid на привязанном телефоне. Windows-интеграция может управлять только теми локальными возможностями очков, для которых есть подтверждённый интерфейс ADB/AIX/CXR-L.\r\n\r\n" +
+            "После выполнения действия в приложении вернитесь сюда и обновите состояние устройства/AIUI, чтобы проверить фактические изменения.", 185);
+        var bar = HiButtons();
+        HiButton(bar, "Официальное приложение Hi Rokid", () => OpenHiUrl("https://play.google.com/store/apps/details?id=com.rokid.sprite.global.aiapp"));
+        HiButton(bar, "Документация CXR-L", () => OpenHiUrl("https://developerdoc.rokid.com/sdk?lang=en"));
+        HiButton(bar, "Обновить состояние очков", async () => await RefreshHiOverview());
         p.Controls.Add(body); p.Controls.Add(bar); p.Controls.Add(title);
         return p;
     }
