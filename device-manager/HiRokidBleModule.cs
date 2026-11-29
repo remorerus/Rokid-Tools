@@ -279,6 +279,26 @@ internal sealed partial class MainForm
                         {
                             sb.AppendLine("    UUID: " + characteristic.Uuid);
                             sb.AppendLine("    Properties: " + characteristic.CharacteristicProperties);
+
+                            // The Rokid vendor service exposes two explicitly readable
+                            // characteristics. Read only those two; never write or subscribe.
+                            if (service.Uuid == Guid.Parse("00009100-0000-1000-8000-00805f9b34fb")
+                                && (characteristic.Uuid == Guid.Parse("00009300-0000-1000-8000-00805f9b34fb")
+                                    || characteristic.Uuid == Guid.Parse("00009301-0000-1000-8000-00805f9b34fb")))
+                            {
+                                try
+                                {
+                                    var valueResult = await characteristic.ReadValueAsync(BluetoothCacheMode.Uncached);
+                                    sb.AppendLine("    Read status: " + valueResult.Status);
+                                    sb.AppendLine("    Value (hex): " + (valueResult.Status == GattCommunicationStatus.Success
+                                        ? BufferToHex(valueResult.Value)
+                                        : "(not available)"));
+                                }
+                                catch (Exception readEx)
+                                {
+                                    sb.AppendLine("    Read error: " + readEx.Message);
+                                }
+                            }
                         }
                     }
                     service.Dispose();
@@ -286,7 +306,7 @@ internal sealed partial class MainForm
             }
             sb.AppendLine();
             sb.AppendLine("Connection status after GATT query: " + device.ConnectionStatus);
-            sb.AppendLine("No characteristic values were read or written.");
+            sb.AppendLine("Only vendor characteristics 9300 and 9301 were read when available. No characteristic values were written; no notifications were enabled.");
             hiBleStatus.Text = servicesResult.Status == GattCommunicationStatus.Success
                 ? $"GATT-опрос завершён. Служб: {servicesResult.Services.Count}. Запись не выполнялась."
                 : "GATT-опрос завершился статусом " + servicesResult.Status + ".";
