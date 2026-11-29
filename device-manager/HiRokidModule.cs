@@ -270,7 +270,7 @@ internal sealed partial class MainForm
         var bar = HiButtons();
         HiButton(bar, "Открыть документацию AIX CLI", () => OpenHiUrl("https://open.rokid.com/aiui/tools/cli?lang=en-US&version=latest"));
         HiButton(bar, "Открыть документацию Rokid SDK", () => OpenHiUrl("https://developerdoc.rokid.com/sdk?lang=en"));
-        HiButton(bar, "Проверить локальный AIX инвентарь", async () => { await RefreshHiAixInventory(); hiRokidTabs.SelectedTab = hiRokidTabs.TabPages["AIUI и агенты"]; });
+        HiButton(bar, "Проверить локальный AIX инвентарь", async () => { await RefreshHiAixInventory(); hiRokidTabs.SelectedTab = hiRokidTabs.TabPages.Cast<TabPage>().FirstOrDefault(t => t.Text == "AIUI и агенты"); });
         p.Controls.Add(body); p.Controls.Add(bar); p.Controls.Add(title);
         return p;
     }
