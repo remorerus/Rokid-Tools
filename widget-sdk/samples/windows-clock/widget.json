@@ -1,0 +1,8 @@
+{
+  "id": "example.clock",
+  "name": "Clock",
+  "version": "1.0.0",
+  "description": "A simple native Windows widget sample.",
+  "entryAssembly": "Example.ClockWidget.dll",
+  "entryType": "Example.ClockWidget.ClockWidget"
+}
