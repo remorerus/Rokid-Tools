@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Net.Sockets;
 
 public sealed class BridgeWorker : BackgroundService
 {
@@ -21,7 +22,7 @@ public sealed class BridgeWorker : BackgroundService
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", cfg.Token);
         http.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
         var cursor = Path.Combine(Dir, "last-comment-id.txt");
-        if (long.TryParse(await File.ReadAllTextAsync(cursor, stop), out var saved)) lastId = saved;
+        if (File.Exists(cursor) && long.TryParse(await File.ReadAllTextAsync(cursor, stop), out var saved)) lastId = saved;
         log.LogInformation("Bridge online; queue {Repo} issue #{Issue}", cfg.Repo, cfg.Issue);
         while (!stop.IsCancellationRequested)
         {
@@ -87,6 +88,16 @@ public sealed class BridgeWorker : BackgroundService
 
     private async Task<string> Adb(string? serial, string[] args, CancellationToken ct)
     {
+        // Never start a second ADB server under LocalSystem: use the interactive user's server only.
+        try
+        {
+            using var probe = new TcpClient();
+            await probe.ConnectAsync("127.0.0.1", 5037, ct);
+        }
+        catch (Exception ex) when (ex is SocketException or OperationCanceledException)
+        {
+            return "ADB server is not running on 127.0.0.1:5037. Start the existing ADB server in your Windows session first.";
+        }
         var p = new ProcessStartInfo(cfg.Adb) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         if (serial != null) { p.ArgumentList.Add("-s"); p.ArgumentList.Add(serial); }
         foreach (var a in args) p.ArgumentList.Add(a);
