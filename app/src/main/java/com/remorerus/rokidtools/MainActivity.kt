@@ -77,6 +77,7 @@ class MainActivity : Activity() {
         root.addView(subtitle)
         root.addView(statusView, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
 
+        addButton(root, "Настройки устройства", ::openDeviceSettings)
         addButton(root, "Обновить состояние", ::refreshStatus)
         addButton(root, "Запустить фоновую диагностику", ::startDiagnosticMonitor)
         addButton(root, "Остановить фоновую диагностику", ::stopDiagnosticMonitor)
@@ -138,6 +139,10 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             Toast.makeText(this, "Не удалось отправить команду остановки: ${e.message}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun openDeviceSettings() {
+        openSettings(Settings.ACTION_SETTINGS)
     }
 
     private fun openSettings(action: String) {
