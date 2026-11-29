@@ -417,7 +417,7 @@ internal sealed partial class MainForm
         if (d == null) return;
         using var dialog = new FolderBrowserDialog { Description = "Выберите папку для диагностического снимка" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var dir = Path.Combine(dialog.SelectedPath, $"RE-Vision-{SafeName(d.Model)}-snapshot-{DateTime.Now:yyyyMMdd-HHmmss}");
+        var dir = Path.Combine(dialog.SelectedPath, $"RGRV101DC-{SafeName(d.Model)}-snapshot-{DateTime.Now:yyyyMMdd-HHmmss}");
         Directory.CreateDirectory(dir);
         var commands = new[] { "getprop", "pm list packages -3", "dumpsys wifi", "dumpsys accessibility", "dumpsys power", "dumpsys deviceidle", "dumpsys battery", "dumpsys activity processes" };
         var manifest = new List<object>();
@@ -441,7 +441,7 @@ internal sealed partial class MainForm
         using var dialog = new FolderBrowserDialog { Description = "Выберите папку для сохранения диагностического пакета" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-        var dir = Path.Combine(dialog.SelectedPath, $"RE-Vision-{SafeName(d.Model)}-{stamp}");
+        var dir = Path.Combine(dialog.SelectedPath, $"RGRV101DC-{SafeName(d.Model)}-{stamp}");
         Directory.CreateDirectory(dir);
         var entries = new List<object>();
         status.Text = "Сбор bugreport — это может занять несколько минут...";
@@ -467,7 +467,7 @@ internal sealed partial class MainForm
         catch (Exception ex) { WriteLog("[DIAG] Ошибка упаковки ZIP: " + ex.Message); }
         status.Text = "Диагностика сохранена: " + dir;
         WriteLog("[DIAG] Пакет завершён. Папка: " + dir + "; ZIP: " + (File.Exists(zip) ? zip : "не создан"));
-        MessageBox.Show(this, $"Сбор завершён.\r\nПапка: {dir}\r\nАрхив: {(File.Exists(zip) ? zip : "не создан")}", "RE:Vision — диагностика", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        MessageBox.Show(this, $"Сбор завершён.\r\nПапка: {dir}\r\nАрхив: {(File.Exists(zip) ? zip : "не создан")}", "RGRV101DC — диагностика", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     static string SafeName(string value)
