@@ -13,10 +13,12 @@ if (!File.Exists(serverPath))
 
 try
 {
+    var isDll = string.Equals(Path.GetExtension(serverPath), ".dll", StringComparison.OrdinalIgnoreCase);
     var transport = new StdioClientTransport(new StdioClientTransportOptions
     {
         Name = "RGRV101DC Assistant Bridge smoke test",
-        Command = serverPath
+        Command = isDll ? "dotnet" : serverPath,
+        Arguments = isDll ? [serverPath] : []
     });
     var client = await McpClient.CreateAsync(transport);
     var tools = await client.ListToolsAsync();
