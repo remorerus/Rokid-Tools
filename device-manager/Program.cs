@@ -1,0 +1,375 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace REVision.DeviceManager;
+
+internal static class Program
+{
+    [STAThread]
+    static void Main()
+    {
+        ApplicationConfiguration.Initialize();
+        Application.Run(new MainForm());
+    }
+}
+
+internal sealed class SavedDevice
+{
+    public string Name { get; set; } = "";
+    public string Serial { get; set; } = "";
+    public string ConnectEndpoint { get; set; } = "";
+    public string PairEndpoint { get; set; } = "";
+    public string Transport { get; set; } = "Wi-Fi";
+    public string Model { get; set; } = "";
+}
+
+internal sealed record Device(string Serial, string State, string Model, string Product, string Transport);
+
+internal sealed class MainForm : Form
+{
+    readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "REVision", "DeviceManager");
+    readonly List<SavedDevice> saved = new();
+    readonly List<Device> devices = new();
+    readonly DataGridView grid = new();
+    readonly ListBox savedList = new();
+    readonly TextBox log = new();
+    readonly Label status = new();
+    readonly string adb;
+
+    public MainForm()
+    {
+        Text = "RE:Vision Device Manager";
+        Width = 1080; Height = 720; MinimumSize = new Size(850, 580);
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = Color.FromArgb(12, 12, 12); ForeColor = Color.White;
+        Font = new Font("Segoe UI", 9F);
+        Directory.CreateDirectory(dataDir);
+        adb = new[] {
+            Path.Combine(AppContext.BaseDirectory, "platform-tools", "adb.exe"),
+            Path.Combine(AppContext.BaseDirectory, "adb.exe"),
+            @"C:\platform-tools\adb.exe"
+        }.FirstOrDefault(File.Exists) ?? Path.Combine(AppContext.BaseDirectory, "platform-tools", "adb.exe");
+        LoadSaved();
+        BuildUi();
+        Shown += async (_, _) => await RefreshDevices();
+    }
+
+    void BuildUi()
+    {
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 4 };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        Controls.Add(root);
+
+        var header = new Panel { Dock = DockStyle.Fill };
+        header.Controls.Add(new Label { Text = "RE:Vision Device Manager", Font = new Font("Segoe UI Semibold", 17), AutoSize = true, ForeColor = Color.White, Location = new Point(0, 5) });
+        header.Controls.Add(new Label { Text = "USB  •  Wi-Fi ADB  •  восстановление сопряжения", AutoSize = true, ForeColor = Color.Silver, Location = new Point(355, 17) });
+        root.Controls.Add(header, 0, 0);
+
+        var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
+        root.Controls.Add(top, 0, 1);
+
+        var found = Section("Найденные устройства");
+        top.Controls.Add(found, 0, 0);
+        grid.Dock = DockStyle.Fill; grid.BackgroundColor = Color.FromArgb(18, 18, 18);
+        grid.BorderStyle = BorderStyle.None; grid.GridColor = Color.FromArgb(60, 60, 60);
+        grid.EnableHeadersVisualStyles = false; grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(38, 38, 38);
+        grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.White; grid.DefaultCellStyle.BackColor = Color.FromArgb(18, 18, 18);
+        grid.DefaultCellStyle.ForeColor = Color.White; grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(45, 75, 105);
+        grid.DefaultCellStyle.SelectionForeColor = Color.White; grid.RowHeadersVisible = false;
+        grid.AllowUserToAddRows = false; grid.ReadOnly = true; grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        foreach (var c in new[] { "Устройство", "Состояние", "Тип", "Serial / адрес" }) grid.Columns.Add(c, c);
+        found.Controls.Add(grid);
+
+        var savedBox = Section("Сохранённые устройства");
+        top.Controls.Add(savedBox, 1, 0);
+        savedList.Dock = DockStyle.Fill; savedList.BackColor = Color.FromArgb(18, 18, 18);
+        savedList.ForeColor = Color.White; savedList.BorderStyle = BorderStyle.None;
+        savedList.SelectedIndexChanged += (_, _) => { };
+        savedBox.Controls.Add(savedList);
+
+        var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        bottom.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.Controls.Add(bottom, 0, 2);
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 5, 0, 0) };
+        bottom.Controls.Add(bar, 0, 0);
+        Button(bar, "Обновить поиск", async () => await RefreshDevices());
+        Button(bar, "Подключить сохранённое", async () => await ConnectSaved());
+        Button(bar, "Сохранить выбранное", SaveCurrent);
+        Button(bar, "Новое сопряжение / восстановить", PairNew);
+        Button(bar, "Забыть устройство", Forget);
+        Button(bar, "Копировать журнал", CopyLog);
+        Button(bar, "Экспорт JSON", ExportJson);
+
+        var logSection = Section("Журнал работы");
+        bottom.Controls.Add(logSection, 0, 1);
+        log.Dock = DockStyle.Fill; log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical;
+        log.BackColor = Color.FromArgb(5, 5, 5); log.ForeColor = Color.Gainsboro;
+        log.BorderStyle = BorderStyle.None; log.Font = new Font("Consolas", 9);
+        logSection.Controls.Add(log);
+
+        status.Dock = DockStyle.Fill; status.ForeColor = Color.Silver; status.TextAlign = ContentAlignment.MiddleLeft;
+        root.Controls.Add(status, 0, 3);
+        RefreshSaved();
+        WriteLog(File.Exists(adb) ? "ADB найден: " + adb : "ADB не найден. Ожидается platform-tools рядом с программой или C:\\platform-tools.");
+        WriteLog("Профили устройств хранятся локально в " + dataDir);
+    }
+
+    Panel Section(string title)
+    {
+        var outer = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 17, 17), Padding = new Padding(9), Margin = new Padding(5) };
+        outer.Controls.Add(new Label { Text = title, Dock = DockStyle.Top, Height = 26, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 10) });
+        var inner = new Panel { Dock = DockStyle.Fill, BackColor = outer.BackColor, Padding = new Padding(0, 5, 0, 0) };
+        outer.Controls.Add(inner);
+        inner.BringToFront();
+        return inner;
+    }
+
+    void Button(FlowLayoutPanel p, string caption, Action action)
+    {
+        var b = new Button { Text = caption, AutoSize = true, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(38, 38, 38), ForeColor = Color.White, Margin = new Padding(0, 0, 6, 5) };
+        b.FlatAppearance.BorderColor = Color.FromArgb(75, 75, 75);
+        b.Click += (_, _) => action();
+        p.Controls.Add(b);
+    }
+
+    async Task<(int Code, string Output)> Adb(params string[] args)
+    {
+        if (!File.Exists(adb)) return (-1, "Не найден adb.exe: " + adb);
+        var psi = new ProcessStartInfo(adb) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = new Process { StartInfo = psi };
+        var output = new StringBuilder();
+        p.OutputDataReceived += (_, e) => { if (e.Data != null) output.AppendLine(e.Data); };
+        p.ErrorDataReceived += (_, e) => { if (e.Data != null) output.AppendLine(e.Data); };
+        try
+        {
+            p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            await p.WaitForExitAsync(cts.Token);
+            return (p.ExitCode, output.ToString().Trim());
+        }
+        catch (OperationCanceledException) { try { p.Kill(true); } catch { } return (-2, "ADB timeout: 25 секунд."); }
+        catch (Exception ex) { return (-3, ex.Message); }
+    }
+
+    async Task RefreshDevices()
+    {
+        status.Text = "Поиск устройств...";
+        var start = await Adb("start-server");
+        var list = await Adb("devices", "-l");
+        var mdns = await Adb("mdns", "services");
+        devices.Clear();
+        foreach (var line in list.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1))
+        {
+            var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2 || parts[0].StartsWith("*")) continue;
+            string Attr(string key) => parts.FirstOrDefault(x => x.StartsWith(key + ":", StringComparison.Ordinal))?.Substring(key.Length + 1) ?? "";
+            var serial = parts[0];
+            var transport = serial.StartsWith("adb-", StringComparison.OrdinalIgnoreCase) || serial.Contains("_adb-tls-connect", StringComparison.OrdinalIgnoreCase) ? "Wi-Fi" : "USB";
+            devices.Add(new Device(serial, parts[1], Attr("model"), Attr("product"), transport));
+        }
+        grid.Rows.Clear();
+        foreach (var d in devices)
+        {
+            var profile = saved.FirstOrDefault(x => x.Serial == d.Serial || (!string.IsNullOrEmpty(x.ConnectEndpoint) && d.Serial.Contains(x.ConnectEndpoint, StringComparison.OrdinalIgnoreCase)));
+            grid.Rows.Add(profile?.Name ?? (d.Model.Length > 0 ? d.Model : d.Product.Length > 0 ? d.Product : d.Serial), d.State, d.Transport, d.Serial);
+        }
+        var endpoints = MdnsEndpoints(mdns.Output);
+        foreach (var endpoint in endpoints) WriteLog("Найден Wi-Fi endpoint: " + endpoint);
+        WriteLog($"Поиск завершён. ADB устройств: {devices.Count}; Wi-Fi endpoints: {endpoints.Count}.");
+        status.Text = $"Устройств: {devices.Count}   •   Wi-Fi endpoints: {endpoints.Count}";
+        RefreshSaved();
+    }
+
+    static List<string> MdnsEndpoints(string text)
+    {
+        var found = new List<string>();
+        foreach (var line in text.Split('\n'))
+        {
+            if (!line.Contains("adb-tls-connect", StringComparison.OrdinalIgnoreCase)) continue;
+            var m = Regex.Matches(line, @"(?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9._-]+):\d+");
+            if (m.Count > 0 && !found.Contains(m[m.Count - 1].Value, StringComparer.OrdinalIgnoreCase)) found.Add(m[m.Count - 1].Value);
+        }
+        return found;
+    }
+
+    void LoadSaved()
+    {
+        try
+        {
+            var file = Path.Combine(dataDir, "devices.json");
+            if (File.Exists(file)) saved.AddRange(JsonSerializer.Deserialize<List<SavedDevice>>(File.ReadAllText(file)) ?? new());
+        }
+        catch (Exception ex) { WriteLog("Ошибка чтения профилей: " + ex.Message); }
+    }
+
+    void Persist()
+    {
+        var path = Path.Combine(dataDir, "devices.json");
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(saved, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(tmp, path, true);
+        RefreshSaved();
+    }
+
+    void RefreshSaved()
+    {
+        if (savedList.IsDisposed) return;
+        var old = savedList.SelectedIndex;
+        savedList.Items.Clear();
+        foreach (var d in saved) savedList.Items.Add($"{d.Name}  [{d.Transport}]");
+        if (old >= 0 && old < savedList.Items.Count) savedList.SelectedIndex = old;
+    }
+
+    async Task ConnectSaved()
+    {
+        var i = savedList.SelectedIndex;
+        if (i < 0 || i >= saved.Count) { MessageBox.Show(this, "Выберите сохранённое устройство."); return; }
+        var d = saved[i];
+        if (d.Transport == "Wi-Fi")
+        {
+            if (string.IsNullOrWhiteSpace(d.ConnectEndpoint)) { MessageBox.Show(this, "Нет сохранённого connect IP:port. Запустите повторное сопряжение."); return; }
+            var r = await Adb("connect", d.ConnectEndpoint);
+            WriteLog("Подключение " + d.Name + ": " + r.Output);
+        }
+        else WriteLog("USB подключается автоматически после соединения кабеля. Обновите поиск.");
+        await RefreshDevices();
+    }
+
+    void SaveCurrent()
+    {
+        var i = grid.CurrentRow?.Index ?? -1;
+        if (i < 0 || i >= devices.Count) { MessageBox.Show(this, "Выберите подключённое устройство."); return; }
+        var d = devices[i];
+        var name = Ask("Имя устройства:", d.Model.Length > 0 ? d.Model : d.Product);
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var item = saved.FirstOrDefault(x => x.Serial == d.Serial) ?? new SavedDevice();
+        item.Name = name.Trim(); item.Serial = d.Serial; item.Model = d.Model; item.Transport = d.Transport;
+        if (d.Transport == "Wi-Fi") item.ConnectEndpoint = Endpoint(d.Serial);
+        if (!saved.Contains(item)) saved.Add(item);
+        Persist(); WriteLog("Сохранён профиль: " + item.Name);
+    }
+
+    static string Endpoint(string serial)
+    {
+        var m = Regex.Match(serial, @"(?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9._-]+):\d+");
+        return m.Success ? m.Value : "";
+    }
+
+    async void PairNew()
+    {
+        using var f = new PairForm();
+        if (f.ShowDialog(this) != DialogResult.OK) return;
+        status.Text = "Выполняется ADB pairing...";
+        var pair = await Adb("pair", f.PairAddress, f.PairCode);
+        WriteLog("ADB pair: " + pair.Output);
+        if (pair.Code != 0 || !pair.Output.Contains("Successfully paired", StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show(this, "Сопряжение не подтверждено. Проверьте адрес и код на очках.\n\n" + pair.Output, "Ошибка сопряжения");
+            return;
+        }
+        var scan = await Adb("mdns", "services");
+        var endpoint = MdnsEndpoints(scan.Output).FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(endpoint))
+            endpoint = Ask("Сопряжение прошло. Введите connect IP:port из Wireless debugging (это другой порт):", "");
+        if (string.IsNullOrWhiteSpace(endpoint)) { WriteLog("Сопряжение есть, подключение отложено: connect endpoint не указан."); return; }
+        var connect = await Adb("connect", endpoint);
+        WriteLog("ADB connect: " + connect.Output);
+        await RefreshDevices();
+        var current = devices.FirstOrDefault(x => x.Serial.Contains(endpoint, StringComparison.OrdinalIgnoreCase));
+        var name = Ask("Имя для сохранения:", current?.Model ?? "Rokid Glasses");
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            saved.RemoveAll(x => x.ConnectEndpoint.Equals(endpoint, StringComparison.OrdinalIgnoreCase));
+            saved.Add(new SavedDevice { Name = name.Trim(), Serial = current?.Serial ?? endpoint, ConnectEndpoint = endpoint, PairEndpoint = f.PairAddress, Transport = "Wi-Fi", Model = current?.Model ?? "" });
+            Persist();
+        }
+        status.Text = "Сопряжение завершено.";
+    }
+
+    void Forget()
+    {
+        var i = savedList.SelectedIndex;
+        if (i < 0 || i >= saved.Count) { MessageBox.Show(this, "Выберите профиль."); return; }
+        var d = saved[i];
+        if (MessageBox.Show(this, $"Удалить профиль «{d.Name}» с этого компьютера?\nADB-сопряжение на очках не удаляется.", "Подтверждение", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        saved.RemoveAt(i); Persist(); WriteLog("Удалён локальный профиль: " + d.Name);
+    }
+
+    void CopyLog()
+    {
+        try { Clipboard.SetText(log.Text); status.Text = "Журнал скопирован."; }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message); }
+    }
+
+    void ExportJson()
+    {
+        using var d = new SaveFileDialog { Filter = "JSON (*.json)|*.json", FileName = "revision-device-diagnostics.json" };
+        if (d.ShowDialog(this) != DialogResult.OK) return;
+        var report = new { createdUtc = DateTime.UtcNow, adbPath = adb, savedDevices = saved, connectedDevices = devices, log = log.Text };
+        File.WriteAllText(d.FileName, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+        status.Text = "JSON экспортирован.";
+    }
+
+    void WriteLog(string message)
+    {
+        var line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}";
+        try { File.AppendAllText(Path.Combine(dataDir, "device-manager.log"), line + Environment.NewLine); } catch { }
+        if (log.IsDisposed) return;
+        if (InvokeRequired) { BeginInvoke(new Action(() => WriteLog(message))); return; }
+        log.AppendText(line + Environment.NewLine);
+    }
+
+    static string Ask(string caption, string initial)
+    {
+        using var f = new Form { Text = "RE:Vision", Width = 550, Height = 165, StartPosition = FormStartPosition.CenterParent, BackColor = Color.FromArgb(18, 18, 18), ForeColor = Color.White, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
+        var l = new Label { Text = caption, Left = 12, Top = 12, Width = 510, Height = 30 };
+        var t = new TextBox { Text = initial, Left = 12, Top = 48, Width = 510, BackColor = Color.FromArgb(35, 35, 35), ForeColor = Color.White };
+        var ok = new Button { Text = "OK", Left = 360, Top = 85, Width = 75, DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "Отмена", Left = 447, Top = 85, Width = 75, DialogResult = DialogResult.Cancel };
+        f.Controls.AddRange(new Control[] { l, t, ok, cancel }); f.AcceptButton = ok; f.CancelButton = cancel;
+        return f.ShowDialog() == DialogResult.OK ? t.Text : "";
+    }
+}
+
+internal sealed class PairForm : Form
+{
+    readonly TextBox address = new() { Left = 15, Top = 48, Width = 500, BackColor = Color.FromArgb(35, 35, 35), ForeColor = Color.White };
+    readonly TextBox code = new() { Left = 15, Top = 112, Width = 230, BackColor = Color.FromArgb(35, 35, 35), ForeColor = Color.White };
+    public string PairAddress => address.Text.Trim();
+    public string PairCode => code.Text.Trim();
+
+    public PairForm()
+    {
+        Text = "Новое сопряжение / восстановление"; Width = 555; Height = 245;
+        StartPosition = FormStartPosition.CenterParent; BackColor = Color.FromArgb(18, 18, 18); ForeColor = Color.White;
+        FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
+        Controls.Add(new Label { Text = "На устройстве: Wireless debugging → Pair device with pairing code", Left = 15, Top = 12, Width = 500, Height = 28 });
+        Controls.Add(new Label { Text = "Адрес сопряжения IP:порт", Left = 15, Top = 30, Width = 500 });
+        Controls.Add(address);
+        Controls.Add(new Label { Text = "Временный код сопряжения (не сохраняется)", Left = 15, Top = 92, Width = 500 });
+        Controls.Add(code);
+        var ok = new Button { Text = "Сопрячь", Left = 350, Top = 155, Width = 78, DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "Отмена", Left = 438, Top = 155, Width = 78, DialogResult = DialogResult.Cancel };
+        Controls.Add(ok); Controls.Add(cancel); AcceptButton = ok; CancelButton = cancel;
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (DialogResult == DialogResult.OK && (PairAddress.Length == 0 || PairCode.Length == 0))
+        {
+            MessageBox.Show(this, "Введите адрес и временный код сопряжения.");
+            e.Cancel = true;
+        }
+        base.OnFormClosing(e);
+    }
+}
