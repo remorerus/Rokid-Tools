@@ -471,6 +471,34 @@ internal sealed partial class MainForm
         await Capture("android_release", "getprop", "ro.build.version.release");
         await Capture("android_sdk", "getprop", "ro.build.version.sdk");
         await Capture("assistserver_apk_path", "pm", "path", "com.rokid.os.sprite.assistserver");
+
+        // Preserve the installed system APK for later static inspection of its provider contract.
+        // adb pull only copies the readable APK; it does not alter the glasses.
+        var apkPaths = await AdbLong(30, "-s", device.Serial, "shell", "pm", "path", "com.rokid.os.sprite.assistserver");
+        var apkIndex = 0;
+        foreach (var match in Regex.Matches(apkPaths.Output, @"(?m)^package:(.+)$").Cast<Match>())
+        {
+            var remoteApk = match.Groups[1].Value.Trim();
+            if (remoteApk.Length == 0) continue;
+            apkIndex++;
+            var localApk = Path.Combine(dir, $"assistserver-{apkIndex}.apk");
+            var pull = await AdbLong(180, "-s", device.Serial, "pull", remoteApk, localApk);
+            string? sha256 = null;
+            long? apkSize = null;
+            if (pull.Code == 0 && File.Exists(localApk))
+            {
+                apkSize = new FileInfo(localApk).Length;
+                using var stream = File.OpenRead(localApk);
+                sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
+            }
+            entries.Add(new { source = "adb-pull", label = "AssistServer APK", remotePath = remoteApk, exitCode = pull.Code, file = File.Exists(localApk) ? Path.GetFileName(localApk) : null, sizeBytes = apkSize, sha256, output = pull.Output });
+            output.AppendLine("===== AssistServer APK pull (exit " + pull.Code + ") =====");
+            output.AppendLine(remoteApk + " -> " + localApk);
+            output.AppendLine(pull.Output);
+            output.AppendLine();
+            WriteLog("[AIUI/CLOUD] AssistServer APK pull exit=" + pull.Code + "; " + remoteApk);
+        }
+
         await Capture("assistserver_package", "dumpsys", "package", "com.rokid.os.sprite.assistserver");
         await Capture("assistserver_services_and_providers", "dumpsys", "package", "providers");
         await Capture("registered_activity_providers", "dumpsys", "activity", "providers");
