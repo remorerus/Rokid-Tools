@@ -42,6 +42,8 @@ internal sealed partial class MainForm : Form
     Process? logcatProcess;
     Process? scrcpyProcess;
     readonly TabControl workspaceTabs = new();
+    readonly TabControl shellTabs = new();
+    TabPage? hiRokidPage;
     readonly Panel screenHost = new();
     readonly TextBox apkPathBox = new();
 
@@ -76,8 +78,11 @@ internal sealed partial class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
-        var shellTabs = new TabControl { Dock = DockStyle.Fill, Appearance = TabAppearance.Normal };
-        var hiRokidPage = new TabPage("Hi Rokid") { BackColor = Color.FromArgb(12, 12, 12), ForeColor = Color.White };
+        shellTabs.Dock = DockStyle.Fill;
+        shellTabs.Appearance = TabAppearance.Normal;
+        shellTabs.SizeMode = TabSizeMode.Fixed;
+        shellTabs.ItemSize = new Size(150, 28);
+        hiRokidPage = new TabPage("Hi Rokid") { BackColor = Color.FromArgb(12, 12, 12), ForeColor = Color.White };
         var managerPage = new TabPage("RGRV101DC") { BackColor = Color.FromArgb(12, 12, 12), ForeColor = Color.White };
         shellTabs.TabPages.Add(hiRokidPage);
         shellTabs.TabPages.Add(managerPage);
@@ -87,6 +92,10 @@ internal sealed partial class MainForm : Form
         var header = new Panel { Dock = DockStyle.Fill };
         header.Controls.Add(new Label { Text = "RGRV101DC — Rokid Control Center", Font = new Font("Segoe UI Semibold", 16), AutoSize = true, ForeColor = Color.White, Location = new Point(0, 4) });
         header.Controls.Add(new Label { Text = "Rokid  •  ADB  •  scrcpy  •  APK  •  диагностика", AutoSize = true, ForeColor = Color.Silver, Location = new Point(330, 15) });
+        var openHiRokid = new Button { Text = "ОТКРЫТЬ HI ROKID", Width = 180, Height = 34, Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(Width - 230, 4), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(35, 75, 110), ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 9) };
+        openHiRokid.FlatAppearance.BorderColor = Color.FromArgb(90, 130, 165);
+        openHiRokid.Click += (_, _) => { if (hiRokidPage != null) shellTabs.SelectedTab = hiRokidPage; };
+        header.Controls.Add(openHiRokid);
         root.Controls.Add(header, 0, 0);
 
         var workspace = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
@@ -156,6 +165,7 @@ internal sealed partial class MainForm : Form
         BuildControlsTab();
         BuildDiagnosticsTab();
         BuildHiRokidWorkspace(hiRokidPage);
+        shellTabs.SelectedTab = hiRokidPage;
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 5, 0, 0), AutoScroll = true };
         root.Controls.Add(bar, 0, 2);
