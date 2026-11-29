@@ -106,6 +106,21 @@ https://github.com/ksuzukigh/rokid-windows-control
 Источник:
 https://github.com/ksuzukigh/rokid-windows-control
 
+### Что показало чтение исходников Rokid Control
+
+Изучены MainWindow.xaml.cs, ScrcpyProcessManager.cs, LiveSessionController.cs, WindowsKeyboardController.cs, PersistentAdbInputSession.cs, ProcessRunner.cs и RokidUiReader.java.
+
+Подтверждённая реализация интереснее обычного запуска scrcpy:
+- scrcpy запускается как отдельный процесс с CreateNoWindow, перенаправленными stdout/stderr и явным жизненным циклом;
+- окно scrcpy можно переместить за границы рабочего стола, а его HWND захватывается через Windows Graphics Capture и кадры поступают в собственный WPF-интерфейс;
+- WindowsKeyboardController перехватывает клавиатурные события только когда активным является окно Rokid Control;
+- команды ввода отправляются через отдельный PersistentAdbInputSession — долгоживущий ADB shell-процесс с последовательной очередью команд;
+- отдельный UiAutomation helper на очках читает реальные видимые элементы лаунчера, чтобы не кликать по жёстко заданным координатам.
+
+Это практически готовый технический шаблон для нашей панели «Экран и управление Rokid» внутри RGRV101DC. Он показывает, как не открывать отдельное окно scrcpy и при этом получать его изображение в собственный интерфейс. Для RGRV101DC нужно будет перепроверить совместимость версий scrcpy, способ захвата HWND, ввод и лицензии всех вложенных компонентов.
+
+Важно не перепутать направление: этот проект показывает экран Rokid на Windows и позволяет управлять очками с ПК. Он сам по себе не транслирует рабочий стол Windows в очки и не является удалённым рабочим столом Windows, управляемым с очков.
+
 ## 6. Передача экрана ПК на очки
 
 ### GlassCast
