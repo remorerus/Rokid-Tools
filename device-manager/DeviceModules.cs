@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace REVision.DeviceManager;
 
@@ -10,6 +11,8 @@ internal sealed partial class MainForm
     readonly TextBox packageSearch = new();
     readonly TextBox localFilePath = new();
     readonly TextBox remoteFilePath = new();
+    readonly TextBox remoteDirectory = new();
+    readonly DataGridView remoteFilesGrid = new();
 
     void BuildAppsTab()
     {
@@ -52,34 +55,74 @@ internal sealed partial class MainForm
     {
         var page = new TabPage("Файлы") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White };
         workspaceTabs.TabPages.Add(page);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, RowCount = 3, Padding = new Padding(10), Height = 150 };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(8) };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         page.Controls.Add(layout);
         localFilePath.Dock = DockStyle.Fill;
-        localFilePath.PlaceholderText = "Локальный путь к файлу на Windows";
+        localFilePath.PlaceholderText = "Локальный путь к файлу на Windows — для отправки";
         layout.Controls.Add(localFilePath, 0, 0);
-        remoteFilePath.Dock = DockStyle.Fill;
-        remoteFilePath.Text = "/sdcard/Download/";
-        layout.Controls.Add(remoteFilePath, 0, 1);
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
+        remoteDirectory.Dock = DockStyle.Fill;
+        remoteDirectory.Text = "/sdcard/Download";
+        remoteDirectory.PlaceholderText = "Папка на очках";
+        layout.Controls.Add(remoteDirectory, 0, 1);
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true };
         layout.Controls.Add(bar, 0, 2);
         Button(bar, "Выбрать файл", BrowseTransferFile);
-        Button(bar, "Отправить на очки →", async () => await PushFile());
-        Button(bar, "← Забрать с очков", async () => await PullFile());
-        Button(bar, "Показать Download", async () => await ListRemoteDownloads());
-        var hint = new Label
+        Button(bar, "Обновить папку", async () => await RefreshRemoteDirectory());
+        Button(bar, "На уровень выше", async () => await NavigateRemoteUp());
+        Button(bar, "Отправить файл →", async () => await PushFile());
+        Button(bar, "← Забрать выбранный", async () => await PullFile());
+        remoteFilesGrid.Dock = DockStyle.Fill;
+        remoteFilesGrid.BackgroundColor = Color.FromArgb(18, 18, 18);
+        remoteFilesGrid.BorderStyle = BorderStyle.None;
+        remoteFilesGrid.GridColor = Color.FromArgb(60, 60, 60);
+        remoteFilesGrid.EnableHeadersVisualStyles = false;
+        remoteFilesGrid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(38, 38, 38);
+        remoteFilesGrid.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
+        remoteFilesGrid.DefaultCellStyle.BackColor = Color.FromArgb(18, 18, 18);
+        remoteFilesGrid.DefaultCellStyle.ForeColor = Color.White;
+        remoteFilesGrid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(45, 75, 105);
+        remoteFilesGrid.DefaultCellStyle.SelectionForeColor = Color.White;
+        remoteFilesGrid.RowHeadersVisible = false;
+        remoteFilesGrid.AllowUserToAddRows = false;
+        remoteFilesGrid.ReadOnly = true;
+        remoteFilesGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        remoteFilesGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        remoteFilesGrid.Columns.Add("Name", "Имя");
+        remoteFilesGrid.Columns.Add("Size", "Размер");
+        remoteFilesGrid.Columns.Add("Kind", "Тип");
+        remoteFilesGrid.Columns.Add("FullPath", "FullPath");
+        remoteFilesGrid.Columns.Add("IsDirectory", "IsDirectory");
+        remoteFilesGrid.Columns["FullPath"]!.Visible = false;
+        remoteFilesGrid.Columns["IsDirectory"]!.Visible = false;
+        remoteFilesGrid.CellDoubleClick += async (_, e) =>
         {
-            Dock = DockStyle.Fill,
-            ForeColor = Color.Silver,
-            Padding = new Padding(12),
-            Text = "Передача файлов выполняется через ADB push/pull. Укажите локальный файл и удалённый путь.\r\nДля получения файла укажите полный путь на очках и путь сохранения на ПК.",
-            TextAlign = ContentAlignment.TopLeft
+            if (e.RowIndex < 0) return;
+            var row = remoteFilesGrid.Rows[e.RowIndex];
+            if (bool.TryParse(row.Cells["IsDirectory"].Value?.ToString(), out var isDir) && isDir)
+            {
+                remoteDirectory.Text = row.Cells["FullPath"].Value?.ToString() ?? remoteDirectory.Text;
+                remoteFilePath.Clear();
+                await RefreshRemoteDirectory();
+            }
+            else
+            {
+                remoteFilePath.Text = row.Cells["FullPath"].Value?.ToString() ?? "";
+                status.Text = "Выбран файл: " + remoteFilePath.Text;
+            }
         };
-        page.Controls.Add(hint);
+        remoteFilesGrid.SelectionChanged += (_, _) =>
+        {
+            var row = remoteFilesGrid.CurrentRow;
+            if (row == null) return;
+            if (bool.TryParse(row.Cells["IsDirectory"].Value?.ToString(), out var isDir) && !isDir)
+                remoteFilePath.Text = row.Cells["FullPath"].Value?.ToString() ?? "";
+        };
+        layout.Controls.Add(remoteFilesGrid, 0, 3);
     }
-
 
     void BuildControlsTab()
     {
@@ -278,13 +321,15 @@ internal sealed partial class MainForm
     {
         var d = SelectedReadyDevice("передачи файла на очки");
         var local = localFilePath.Text.Trim().Trim('"');
-        var remote = remoteFilePath.Text.Trim();
+        var folder = remoteDirectory.Text.Trim();
         if (d == null) return;
         if (!File.Exists(local)) { MessageBox.Show(this, "Выберите существующий локальный файл."); return; }
-        if (remote.Length == 0) { MessageBox.Show(this, "Укажите путь назначения на очках."); return; }
+        if (folder.Length == 0) { MessageBox.Show(this, "Укажите папку назначения на очках."); return; }
+        var remote = folder.TrimEnd('/') + "/" + Path.GetFileName(local);
         status.Text = "Передача файла на устройство...";
         var r = await Adb("-s", d.Serial, "push", local, remote);
         WriteLog($"[FILES] push {local} → {remote}; exit={r.Code}; {r.Output}");
+        if (r.Code == 0) await RefreshRemoteDirectory();
         status.Text = r.Code == 0 ? "Файл отправлен на устройство." : "Передача не выполнена; см. журнал.";
     }
 
@@ -293,7 +338,7 @@ internal sealed partial class MainForm
         var d = SelectedReadyDevice("получения файла с очков");
         var remote = remoteFilePath.Text.Trim();
         if (d == null) return;
-        if (remote.Length == 0) { MessageBox.Show(this, "Укажите полный путь к файлу на очках."); return; }
+        if (remote.Length == 0) { MessageBox.Show(this, "Выберите файл в списке папки на очках."); return; }
         using var dialog = new SaveFileDialog { Title = "Сохранить файл с очков на ПК", FileName = Path.GetFileName(remote.TrimEnd('/')) };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         status.Text = "Получение файла с устройства...";
@@ -304,11 +349,46 @@ internal sealed partial class MainForm
 
     async Task ListRemoteDownloads()
     {
-        var d = SelectedReadyDevice("просмотра папки Download");
+        remoteDirectory.Text = "/sdcard/Download";
+        await RefreshRemoteDirectory();
+    }
+
+    async Task RefreshRemoteDirectory()
+    {
+        var d = SelectedReadyDevice("просмотра папки на очках");
         if (d == null) return;
-        var r = await Adb("-s", d.Serial, "shell", "ls", "-la", "/sdcard/Download");
-        WriteLog($"[FILES] Содержимое /sdcard/Download на {d.Serial}:\r\n{r.Output}");
-        status.Text = r.Code == 0 ? "Список Download записан в журнал." : "Не удалось прочитать Download.";
+        var path = remoteDirectory.Text.Trim();
+        if (path.Length == 0) path = "/";
+        status.Text = "Чтение папки " + path + "...";
+        var r = await Adb("-s", d.Serial, "shell", "ls", "-la", path);
+        WriteLog($"[FILES] ls {path}; exit={r.Code}; {r.Output}");
+        if (r.Code != 0)
+        {
+            status.Text = "Не удалось прочитать папку. Проверьте путь и доступ.";
+            return;
+        }
+        remoteFilesGrid.Rows.Clear();
+        foreach (var line in r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var m = Regex.Match(line.Trim(), @"^(?<mode>[bcdlps-][rwxStTs-]{9})\s+\d+\s+\S+\s+\S+\s+(?<size>\d+)\s+\S+\s+\S+\s+(?<name>.+)$");
+            if (!m.Success) continue;
+            var name = m.Groups["name"].Value.Trim();
+            if (name is "." or "..") continue;
+            var isDir = m.Groups["mode"].Value.StartsWith("d", StringComparison.Ordinal);
+            var full = path.TrimEnd('/') + "/" + name;
+            remoteFilesGrid.Rows.Add(name, isDir ? "—" : m.Groups["size"].Value, isDir ? "Папка" : "Файл", full, isDir);
+        }
+        status.Text = $"Папка {path}: элементов {remoteFilesGrid.Rows.Count}. Двойной щелчок по папке — открыть.";
+    }
+
+    async Task NavigateRemoteUp()
+    {
+        var path = remoteDirectory.Text.Trim().TrimEnd('/');
+        if (path.Length == 0 || path == "/") return;
+        var index = path.LastIndexOf('/');
+        remoteDirectory.Text = index <= 0 ? "/" : path[..index];
+        remoteFilePath.Clear();
+        await RefreshRemoteDirectory();
     }
 
     async Task<(int Code, string Output)> AdbLong(int timeoutSeconds, params string[] args)
