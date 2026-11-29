@@ -44,7 +44,6 @@ internal sealed partial class MainForm : Form
     readonly TabControl workspaceTabs = new();
     readonly Panel screenHost = new();
     readonly TextBox apkPathBox = new();
-    Process? scrcpyProcess;
 
     public MainForm()
     {
