@@ -62,6 +62,7 @@ internal sealed partial class MainForm
         {
             Dock = DockStyle.Fill,
             Orientation = Orientation.Vertical,
+            Size = new Size(1000, 600),
             SplitterDistance = 390,
             BackColor = Color.FromArgb(17, 17, 17),
             FixedPanel = FixedPanel.Panel1
