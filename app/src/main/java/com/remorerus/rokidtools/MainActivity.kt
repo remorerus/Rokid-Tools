@@ -36,7 +36,7 @@ class MainActivity : Activity() {
         val title = TextView(this).apply {
             text = "ROKID TOOLS"
             textSize = 23f
-            setTextColor(0xFF17212B.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
             setPadding(4, 8, 4, 4)
         }
@@ -49,7 +49,7 @@ class MainActivity : Activity() {
         }
         statusView = TextView(this).apply {
             textSize = 13f
-            setTextColor(0xFF17212B.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
             setPadding(12, 12, 12, 12)
             setBackgroundColor(0xFFE5EBF0.toInt())
         }
