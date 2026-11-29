@@ -24,7 +24,7 @@ foreach (var name in expected)
 }
 
 var status = await client.CallToolAsync("rgrv_status", new Dictionary<string, object?>());
-if (status.IsError)
+if (status.IsError == true)
     throw new InvalidOperationException("rgrv_status returned an MCP error.");
 
 var text = status.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text;
