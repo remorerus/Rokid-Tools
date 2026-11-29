@@ -9,6 +9,7 @@ internal sealed partial class MainForm
     readonly ComboBox hiDeviceSelector = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 360, BackColor = Color.FromArgb(35, 35, 35), ForeColor = Color.White };
     readonly Label hiOverviewStatus = new();
     readonly TextBox hiDeviceOutput = new();
+    readonly TextBox hiDisplayOutput = new();
     readonly TextBox hiAiuiOutput = new();
     readonly ListBox hiMediaList = new();
     readonly Label hiMediaStatus = new();
@@ -32,6 +33,7 @@ internal sealed partial class MainForm
         AddHiPage("Обзор", BuildHiOverview());
         AddHiPage("Привязка", BuildHiPairing());
         AddHiPage("Устройство", BuildHiDevice());
+        AddHiPage("Дисплей", BuildHiDisplay());
         AddHiPage("AIUI и агенты", BuildHiAiui());
         AddHiPage("Медиатека", BuildHiMedia());
         AddHiPage("Ресурсы Hi Rokid", BuildHiResources());
@@ -202,6 +204,92 @@ internal sealed partial class MainForm
         if (d == null) return;
         var r = await Adb("-s", d.Serial, "shell", "am", "start", "-a", action);
         WriteLog("[HI ROKID] " + action + "; exit=" + r.Code + "; " + r.Output);
+    }
+
+    Control BuildHiDisplay()
+    {
+        var p = HiPanel();
+        var title = new Label { Text = "Настройки дисплея очков", Dock = DockStyle.Top, Height = 38,
+            Font = new Font("Segoe UI Semibold", 14), ForeColor = Color.White };
+        var note = HiLabel(
+            "Здесь Windows напрямую опрашивает выбранные очки через ADB. Сбор включает параметры дисплейной подсистемы и возможные ключи конфигурации. " +
+            "Глобальная высота изображения из Hi Rokid — отдельная настройка очков; её нельзя подменять системной яркостью или масштабом Android. " +
+            "Пока точный интерфейс записи этой настройки не подтверждён, панель работает в безопасном режиме чтения.", 88);
+        var bar = HiButtons();
+        HiButton(bar, "Считать параметры дисплея", async () => await ReadHiDisplaySettings());
+        HiButton(bar, "Сохранить отчёт", SaveHiDisplayReport);
+        hiDisplayOutput.Dock = DockStyle.Fill;
+        hiDisplayOutput.Multiline = true; hiDisplayOutput.ReadOnly = true;
+        hiDisplayOutput.ScrollBars = ScrollBars.Both; hiDisplayOutput.WordWrap = false;
+        hiDisplayOutput.BackColor = Color.FromArgb(5, 5, 5); hiDisplayOutput.ForeColor = Color.Gainsboro;
+        hiDisplayOutput.Font = new Font("Consolas", 9);
+        p.Controls.Add(hiDisplayOutput); p.Controls.Add(bar); p.Controls.Add(note); p.Controls.Add(title);
+        return p;
+    }
+
+    async Task ReadHiDisplaySettings()
+    {
+        var d = SelectedHiReadyDevice("чтения настроек дисплея");
+        if (d == null) return;
+        hiDisplayOutput.Text = "Собираю параметры дисплея напрямую с очков…";
+        var commands = new (string Name, string[] Args)[] {
+            ("Display service", new[] { "shell", "dumpsys", "display" }),
+            ("Window displays", new[] { "shell", "dumpsys", "window", "displays" }),
+            ("SurfaceFlinger", new[] { "shell", "dumpsys", "SurfaceFlinger" }),
+            ("Window manager size", new[] { "shell", "wm", "size" }),
+            ("Window manager density", new[] { "shell", "wm", "density" }),
+            ("System settings", new[] { "shell", "settings", "list", "system" }),
+            ("Secure settings", new[] { "shell", "settings", "list", "secure" }),
+            ("Global settings", new[] { "shell", "settings", "list", "global" }),
+            ("Overlay packages", new[] { "shell", "cmd", "overlay", "list" }),
+            ("Display-related properties", new[] { "shell", "getprop" })
+        };
+        var sb = new StringBuilder();
+        sb.AppendLine("RGRV101DC / Hi Rokid — DISPLAY DIAGNOSTICS");
+        sb.AppendLine("UTC: " + DateTime.UtcNow.ToString("O"));
+        sb.AppendLine("Device: " + d.Serial);
+        sb.AppendLine("Mode: read-only; no settings changed.");
+        var relevant = new System.Text.RegularExpressions.Regex(
+            "(display|height|position|align|offset|scale|brightness|font|density|resolution|screen|glasses|hud|eye|optic|panel)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        foreach (var item in commands)
+        {
+            var r = await Adb(new[] { "-s", d.Serial }.Concat(item.Args).ToArray());
+            sb.AppendLine("\r\n===== " + item.Name + " | exit=" + r.Code + " =====");
+            if (item.Name.Contains("settings", StringComparison.OrdinalIgnoreCase) ||
+                item.Name == "Display-related properties")
+            {
+                var lines = r.Output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
+                    .Where(line => relevant.IsMatch(line)).ToArray();
+                sb.AppendLine(lines.Length == 0
+                    ? "Совпадающие ключи не найдены. Полный вывод не скрыт: см. следующий раздел сырого отчёта."
+                    : string.Join("\r\n", lines));
+                sb.AppendLine("--- RAW OUTPUT ---");
+            }
+            sb.AppendLine(r.Output);
+        }
+        sb.AppendLine("\r\nNOTE: отсутствие ключа в Android Settings не доказывает отсутствие настройки в Hi Rokid.");
+        sb.AppendLine("Global display height may be stored or applied through a private Hi Rokid/device service.");
+        hiDisplayOutput.Text = sb.ToString();
+        WriteLog("[HI ROKID/DISPLAY] Диагностика дисплея собрана: " + d.Serial);
+    }
+
+    void SaveHiDisplayReport()
+    {
+        if (string.IsNullOrWhiteSpace(hiDisplayOutput.Text))
+        {
+            MessageBox.Show(this, "Сначала считайте параметры дисплея.");
+            return;
+        }
+        using var dialog = new SaveFileDialog {
+            Filter = "Текстовый отчёт (*.txt)|*.txt",
+            FileName = "HiRokid-display-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".txt"
+        };
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            File.WriteAllText(dialog.FileName, hiDisplayOutput.Text, Encoding.UTF8);
+            WriteLog("[HI ROKID/DISPLAY] Отчёт сохранён: " + dialog.FileName);
+        }
     }
 
     Control BuildHiAiui()
