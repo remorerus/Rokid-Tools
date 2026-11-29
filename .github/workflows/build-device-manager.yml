@@ -45,6 +45,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: RGRV101DC-preview
-          path: RE-Vision-Device-Manager-preview.zip
+          path: RGRV101DC-preview.zip
           if-no-files-found: error
           retention-days: 14
