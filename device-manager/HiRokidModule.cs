@@ -543,13 +543,19 @@ internal sealed partial class MainForm
         var d = SelectedHiReadyDevice("сбора диагностики Hi Rokid");
         if (d == null) return;
         var commands = new (string Name, string[] Args)[] {
+            ("Build and firmware identity", new[] { "shell", "sh", "-c", "for k in ro.product.model ro.product.device ro.build.display.id ro.build.version.release ro.build.version.incremental ro.build.fingerprint ro.build.version.security_patch; do echo \"$k=$(getprop $k)\"; done" }),
             ("getprop", new[] { "shell", "getprop" }),
             ("battery", new[] { "shell", "dumpsys", "battery" }),
             ("wifi", new[] { "shell", "dumpsys", "wifi" }),
             ("bluetooth", new[] { "shell", "dumpsys", "bluetooth_manager" }),
             ("power", new[] { "shell", "dumpsys", "power" }),
             ("deviceidle", new[] { "shell", "dumpsys", "deviceidle" }),
-            ("packages", new[] { "shell", "pm", "list", "packages", "-3" })
+            ("Third-party packages", new[] { "shell", "pm", "list", "packages", "-3" }),
+            ("Rokid / YodaOS / AIUI packages", new[] { "shell", "sh", "-c", "pm list packages -f | grep -Ei 'rokid|yoda|aiui|agent|sprite' || true" }),
+            ("Rokid / YodaOS / AIUI running services", new[] { "shell", "sh", "-c", "dumpsys activity services | grep -Ei 'rokid|yoda|aiui|agent|cxr' | head -n 250 || true" }),
+            ("Camera service", new[] { "shell", "dumpsys", "media.camera" }),
+            ("Audio service", new[] { "shell", "dumpsys", "audio" }),
+            ("Network connectivity", new[] { "shell", "dumpsys", "connectivity" })
         };
         var sb = new StringBuilder();
         sb.AppendLine("RGRV101DC / Hi Rokid diagnostic snapshot");
