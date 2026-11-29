@@ -28,7 +28,7 @@ internal sealed class SavedDevice
 
 internal sealed record Device(string Serial, string State, string Model, string Product, string Transport);
 
-internal sealed class MainForm : Form
+internal sealed partial class MainForm : Form
 {
     readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "REVision", "DeviceManager");
     readonly List<SavedDevice> saved = new();
@@ -41,6 +41,7 @@ internal sealed class MainForm : Form
     readonly string adb;
     Process? logcatProcess;
     Process? scrcpyProcess;
+    readonly TabControl workspaceTabs = new();
     readonly Panel screenHost = new();
     readonly Panel scrcpySurface = new();
     readonly Panel scrcpyTitleBar = new();
@@ -118,9 +119,13 @@ internal sealed class MainForm : Form
         savedList.ForeColor = Color.White; savedList.BorderStyle = BorderStyle.None;
         ((Panel)savedBox.Tag!).Controls.Add(savedList);
 
-        var previewSection = Section("Экран устройства  —  scrcpy");
-        workspace.Controls.Add(previewSection, 1, 0);
-        var preview = (Panel)previewSection.Tag!;
+        workspaceTabs.Dock = DockStyle.Fill;
+        workspaceTabs.Appearance = TabAppearance.Normal;
+        workspace.Controls.Add(workspaceTabs, 1, 0);
+        var screenPage = new TabPage("Экран") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White };
+        workspaceTabs.TabPages.Add(screenPage);
+        var preview = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 17, 17), Padding = new Padding(6) };
+        screenPage.Controls.Add(preview);
         var previewLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = Color.FromArgb(8, 8, 8) };
         previewLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         previewLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
@@ -157,6 +162,9 @@ internal sealed class MainForm : Form
         screenHost.DragEnter += ApkDragEnter; screenHost.DragDrop += ApkDragDrop;
         apkPathBox.DragEnter += ApkDragEnter; apkPathBox.DragDrop += ApkDragDrop;
         screenHost.Resize += (_, _) => ResizeScrcpyWindow();
+        BuildAppsTab();
+        BuildFilesTab();
+        BuildDiagnosticsTab();
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 5, 0, 0), AutoScroll = true };
         root.Controls.Add(bar, 0, 2);
