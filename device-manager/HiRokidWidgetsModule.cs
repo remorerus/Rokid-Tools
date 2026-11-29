@@ -35,6 +35,7 @@ internal sealed partial class MainForm
         HiButton(actions, "Обновить список", RefreshHiWidgets);
         HiButton(actions, "Добавить выбранный на панель", OpenSelectedHiWidget);
         HiButton(actions, "Очистить панель", CloseHiWidget);
+        HiButton(actions, "Удалить выбранный", UninstallSelectedHiWidget);
         root.Controls.Add(actions, 0, 0);
         root.SetColumnSpan(actions, 2);
 
@@ -161,6 +162,41 @@ internal sealed partial class MainForm
             hiWidgetsStatus.Text = "Ошибка запуска: " + ex.Message;
             WriteLog("[HI ROKID/WIDGET] Ошибка запуска " + loaded.Manifest.Id + ": " + ex);
             MessageBox.Show(this, ex.Message, "Ошибка виджета", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    void UninstallSelectedHiWidget()
+    {
+        var index = hiWidgetsList.SelectedIndex;
+        if (index < 0 || index >= loadedHiWidgets.Count)
+        {
+            MessageBox.Show(this, "Выберите установленный виджет.");
+            return;
+        }
+        var loaded = loadedHiWidgets[index];
+        if (MessageBox.Show(this, "Удалить виджет " + loaded.Manifest.Name + " и его файлы с этого компьютера?",
+            "Удаление Windows-виджета", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+
+        foreach (Control card in hiWidgetViewHost.Controls.Cast<Control>().Where(x => Equals(x.Tag, loaded.Manifest.Id)).ToArray())
+        {
+            hiWidgetViewHost.Controls.Remove(card);
+            card.Dispose();
+        }
+        loadedHiWidgets.RemoveAt(index);
+        hiWidgetsList.Items.RemoveAt(index);
+        try
+        {
+            loaded.LoadContext.Unload();
+            Directory.Delete(loaded.Directory, recursive: true);
+            hiWidgetsStatus.Text = "Виджет удалён: " + loaded.Manifest.Name;
+            WriteLog("[HI ROKID/WIDGET] Удалён " + loaded.Manifest.Id);
+        }
+        catch (Exception ex)
+        {
+            hiWidgetsStatus.Text = "Виджет снят с панели, но файлы удалить не удалось: " + ex.Message;
+            WriteLog("[HI ROKID/WIDGET] Ошибка удаления " + loaded.Manifest.Id + ": " + ex);
+            MessageBox.Show(this, "Виджет больше не отображается в списке. Не удалось удалить его каталог:\r\n" +
+                loaded.Directory + "\r\n" + ex.Message, "Удаление не завершено", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
