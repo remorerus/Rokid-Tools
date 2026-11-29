@@ -32,6 +32,7 @@ internal sealed partial class MainForm
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, AutoScroll = true };
         root.Controls.Add(actions, 0, 1);
+        AddAiuiButton(actions, "Проверить / установить AIX CLI", async () => await CheckAndInstallAixCli());
         AddAiuiButton(actions, "Обновить список агентов", async () => await RunAixDevice());
         AddAiuiButton(actions, "Проверить Widget layout", async () => await InspectWidgetLayout());
         AddAiuiButton(actions, "Установить AIX", async () => await InstallAixPackage());
@@ -135,6 +136,118 @@ internal sealed partial class MainForm
             aiuiStatus.Text = "Команда aix device завершилась успешно, но строки агентов не удалось надёжно разобрать. Список не объявляется пустым.";
         }
         WriteLog($"[AIUI/AIX] aix device exit=0; parsed agent rows={agents.Count}; device={device.Serial}.");
+    }
+
+
+    async Task CheckAndInstallAixCli()
+    {
+        aiuiStatus.Text = "Проверяю Node.js, npm и AIX CLI...";
+        aixOutput.Clear();
+
+        var node = await RunShellCommand("node --version", 15000);
+        var npm = await RunShellCommand("npm --version", 15000);
+        aixOutput.AppendText("node --version\r\n" + node.Output + "\r\nnpm --version\r\n" + npm.Output + "\r\n");
+
+        if (node.Code != 0 || npm.Code != 0)
+        {
+            aiuiStatus.Text = "Не найден Node.js 20+ или npm. Сначала установите Node.js LTS, затем повторите проверку.";
+            MessageBox.Show(this,
+                "Для официальной AIX CLI нужен Node.js 20 или новее вместе с npm.\r\n\r\nУстановите Node.js LTS с https://nodejs.org/, закройте и заново откройте RGRV101DC, затем нажмите эту кнопку ещё раз.",
+                "Не найден Node.js / npm", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            WriteLog("[AIUI/AIX] Node.js/npm not found. " + node.Output + " " + npm.Output);
+            return;
+        }
+
+        var check = await RunShellCommand("aix --help", 20000);
+        if (check.Code == 0)
+        {
+            aiuiStatus.Text = "AIX CLI доступна. Можно обновлять список AIUI-агентов.";
+            aixOutput.AppendText("\r\naix --help\r\n" + check.Output);
+            WriteLog("[AIUI/AIX] CLI detected. " + node.Output.Trim() + "; npm " + npm.Output.Trim());
+            return;
+        }
+
+        aixOutput.AppendText("\r\naix --help (not found)\r\n" + check.Output);
+        var answer = MessageBox.Show(this,
+            "Node.js и npm найдены, но команда aix отсутствует.\r\n\r\nУстановить официальную Rokid AIX CLI командой:\r\nnpm install -g @yodaos-pkg/aix-cli\r\n\r\nДля установки нужен доступ к npm registry.",
+            "Установить AIX CLI", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (answer != DialogResult.Yes)
+        {
+            aiuiStatus.Text = "AIX CLI не установлена. Инвентаризация AIUI-агентов пока недоступна.";
+            return;
+        }
+
+        aiuiStatus.Text = "Устанавливаю официальную AIX CLI через npm...";
+        var install = await RunShellCommand("npm install -g @yodaos-pkg/aix-cli", 240000);
+        aixOutput.AppendText("\r\nnpm install -g @yodaos-pkg/aix-cli\r\n" + install.Output);
+        if (install.Code != 0)
+        {
+            aiuiStatus.Text = "Установка AIX CLI не завершилась. Проверьте вывод, права Windows и доступ к npm.";
+            WriteLog("[AIUI/AIX] npm global install failed: exit=" + install.Code + "; " + install.Output);
+            return;
+        }
+
+        // npm's global command shim is usually placed in its configured prefix.
+        // Add that directory to this process so this already-running desktop app can use aix.cmd.
+        var prefix = await RunShellCommand("npm config get prefix", 15000);
+        var globalBin = prefix.Output.Trim().Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
+        if (!string.IsNullOrWhiteSpace(globalBin) && Directory.Exists(globalBin))
+        {
+            var oldPath = Environment.GetEnvironmentVariable("PATH") ?? "";
+            if (!oldPath.Split(';').Any(p => string.Equals(p.Trim(), globalBin, StringComparison.OrdinalIgnoreCase)))
+                Environment.SetEnvironmentVariable("PATH", oldPath + ";" + globalBin, EnvironmentVariableTarget.Process);
+        }
+
+        var verify = await RunShellCommand("aix --help", 30000);
+        aixOutput.AppendText("\r\nVerification: aix --help\r\n" + verify.Output);
+        if (verify.Code == 0)
+        {
+            aiuiStatus.Text = "AIX CLI установлена и отвечает. Теперь можно обновлять список агентов.";
+            WriteLog("[AIUI/AIX] CLI installed and verified. " + install.Output);
+        }
+        else
+        {
+            aiuiStatus.Text = "npm завершился успешно, но команда aix пока не находится. Перезапустите RGRV101DC и повторите проверку.";
+            WriteLog("[AIUI/AIX] npm install returned success but aix verification failed: " + verify.Output);
+        }
+    }
+
+    async Task<(int Code, string Output)> RunShellCommand(string command, int timeoutMs)
+    {
+        var psi = new ProcessStartInfo("cmd.exe")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("/d");
+        psi.ArgumentList.Add("/s");
+        psi.ArgumentList.Add("/c");
+        psi.ArgumentList.Add(command);
+
+        using var process = new Process { StartInfo = psi };
+        var output = new StringBuilder();
+        process.OutputDataReceived += (_, e) => { if (e.Data != null) output.AppendLine(e.Data); };
+        process.ErrorDataReceived += (_, e) => { if (e.Data != null) output.AppendLine(e.Data); };
+        try
+        {
+            process.Start();
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            using var cts = new CancellationTokenSource(timeoutMs);
+            await process.WaitForExitAsync(cts.Token);
+            return (process.ExitCode, output.ToString().Trim());
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(true); } catch { }
+            return (-2, "Команда превысила тайм-аут.");
+        }
+        catch (Exception ex)
+        {
+            return (-3, ex.Message);
+        }
     }
 
     sealed record AixAgentRow(string Name, string Id, string Version, string State);
