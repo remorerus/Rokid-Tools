@@ -43,18 +43,8 @@ internal sealed partial class MainForm : Form
     Process? scrcpyProcess;
     readonly TabControl workspaceTabs = new();
     readonly Panel screenHost = new();
-    readonly Panel scrcpySurface = new();
-    readonly Panel scrcpyTitleBar = new();
     readonly TextBox apkPathBox = new();
-    IntPtr scrcpyWindow = IntPtr.Zero;
-    Point scrcpyOffset = Point.Empty;
-    Point titleDragStart;
-    Point scrcpyDragOrigin;
-    bool titleDragging;
-    const int GWL_STYLE = -16;
-    const long WS_CHILD = 0x40000000L;
-    const long WS_POPUP = unchecked((int)0x80000000);
-    const long WS_VISIBLE = 0x10000000L;
+    Process? scrcpyProcess;
 
     public MainForm()
     {
@@ -139,29 +129,18 @@ internal sealed partial class MainForm : Form
         apkBar.Controls.Add(apkPathBox);
         Button(apkBar, "Обзор APK", BrowseApk);
         Button(apkBar, "Установить", async () => await InstallApk());
-        scrcpyTitleBar.Dock = DockStyle.Fill;
-        scrcpyTitleBar.BackColor = Color.FromArgb(48, 48, 48);
-        scrcpyTitleBar.Cursor = Cursors.SizeAll;
-        scrcpyTitleBar.Controls.Add(new Label { Text = "  ⠿  SCRCPY  —  перетаскивайте за эту плашку", Dock = DockStyle.Fill, ForeColor = Color.Gainsboro, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 9), BackColor = Color.Transparent });
-        scrcpyTitleBar.MouseDown += ScrcpyTitleMouseDown;
-        scrcpyTitleBar.MouseMove += ScrcpyTitleMouseMove;
-        scrcpyTitleBar.MouseUp += ScrcpyTitleMouseUp;
-        foreach (Control c in scrcpyTitleBar.Controls)
-        {
-            c.Cursor = Cursors.SizeAll;
-            c.MouseDown += ScrcpyTitleMouseDown;
-            c.MouseMove += ScrcpyTitleMouseMove;
-            c.MouseUp += ScrcpyTitleMouseUp;
-        }
-        previewLayout.Controls.Add(scrcpyTitleBar, 0, 1);
-
+        var screenInfo = new Label {
+            Dock = DockStyle.Fill,
+            Text = "scrcpy открывается в отдельном обычном окне Windows.\\nЗаголовок окна, свернуть, развернуть и закрыть — стандартные элементы scrcpy.\\nРазмер и поведение зеркалирования не изменяются.",
+            ForeColor = Color.Gray, TextAlign = ContentAlignment.MiddleCenter,
+            Font = new Font("Segoe UI", 10)
+        };
         screenHost.Dock = DockStyle.Fill; screenHost.BackColor = Color.Black;
         screenHost.AllowDrop = true;
-        screenHost.Controls.Add(new Label { Name = "screenHint", Text = "Выберите подключённые очки слева и нажмите «Открыть экран».\\nМожно перетащить APK прямо в эту область для установки.", ForeColor = Color.Gray, AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 11) });
+        screenHost.Controls.Add(screenInfo);
         previewLayout.Controls.Add(screenHost, 0, 2);
         screenHost.DragEnter += ApkDragEnter; screenHost.DragDrop += ApkDragDrop;
         apkPathBox.DragEnter += ApkDragEnter; apkPathBox.DragDrop += ApkDragDrop;
-        screenHost.Resize += (_, _) => ResizeScrcpyWindow();
         BuildAppsTab();
         BuildFilesTab();
         BuildControlsTab();
@@ -196,7 +175,7 @@ internal sealed partial class MainForm : Form
         RefreshSaved();
         WriteLog(File.Exists(adb) ? "ADB найден: " + adb : "ADB не найден. Ожидается platform-tools рядом с программой.");
         WriteLog("Профили устройств хранятся локально в " + dataDir);
-        WriteLog("Экран scrcpy и установка APK встроены в центральную область. Для установки нужен выбранный и авторизованный ADB-девайс.");
+        WriteLog("scrcpy запускается отдельным обычным окном Windows; установка APK доступна из панели «Экран».");
     }
 
     Panel Section(string title)
@@ -635,101 +614,51 @@ internal sealed partial class MainForm : Form
         }
         try
         {
-            var title = "REVisionScrcpyPreview";
-            var psi = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)!, CreateNoWindow = true };
+            // Keep scrcpy completely native: no reparenting, no borderless mode,
+            // no resizing or manipulation of its mirror window.
+            var title = "scrcpy — " + (string.IsNullOrWhiteSpace(d.Model) ? d.Serial : d.Model);
+            var psi = new ProcessStartInfo(exe)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = Path.GetDirectoryName(exe)!,
+                CreateNoWindow = true
+            };
             psi.ArgumentList.Add("--serial"); psi.ArgumentList.Add(d.Serial);
             psi.ArgumentList.Add("--window-title"); psi.ArgumentList.Add(title);
-            psi.ArgumentList.Add("--window-borderless");
             psi.ArgumentList.Add("--no-audio");
             var p = Process.Start(psi);
-            if (p == null) { WriteLog("[SCRCPY] Не удалось создать процесс."); return; }
+            if (p == null) { WriteLog("[SCRCPY] Не удалось запустить процесс."); return; }
             scrcpyProcess = p;
-            WriteLog("[SCRCPY] Запущен для " + d.Serial + "; ожидаю окно для встраивания.");
-            status.Text = "Запуск экрана устройства...";
-            for (var n = 0; n < 40; n++)
+            p.EnableRaisingEvents = true;
+            p.Exited += (_, _) =>
             {
-                await Task.Delay(250);
-                if (p.HasExited) break;
-                // scrcpy.exe may expose its console as MainWindowHandle.
-                // Always locate the SDL mirror window by the explicit --window-title;
-                // never embed the process console as if it were the device display.
-                var hwnd = FindWindow(null, title);
-                if (hwnd != IntPtr.Zero)
-                {
-                    scrcpyWindow = hwnd;
-                    scrcpyOffset = Point.Empty;
-                    SetParent(scrcpyWindow, screenHost.Handle);
-                    var style = GetWindowLongPtr(scrcpyWindow, GWL_STYLE).ToInt64();
-                    SetWindowLongPtr(scrcpyWindow, GWL_STYLE, new IntPtr((style & ~WS_POPUP) | WS_CHILD | WS_VISIBLE));
-                    ResizeScrcpyWindow();
-                    foreach (Control c in screenHost.Controls) if (c.Name == "screenHint") c.Visible = false;
-                    WriteLog("[SCRCPY] Окно встроено в центральную панель.");
-                    status.Text = "Экран устройства активен: " + d.Serial;
-                    return;
-                }
-            }
-            if (p.HasExited)
-                WriteLog("[SCRCPY] Процесс завершился при запуске, exit=" + p.ExitCode + ". Проверьте журнал и поддержку зеркалирования на устройстве.");
-            else
-                WriteLog("[SCRCPY] Не удалось получить HWND окна за 10 секунд; окно scrcpy могло остаться отдельным.");
-            status.Text = "Не удалось встроить окно scrcpy. Подробности в журнале.";
+                if (!IsDisposed && IsHandleCreated)
+                    BeginInvoke(new Action(() =>
+                    {
+                        if (ReferenceEquals(scrcpyProcess, p)) scrcpyProcess = null;
+                        WriteLog("[SCRCPY] Окно закрыто; процесс завершён, exit=" + p.ExitCode);
+                        status.Text = "Окно scrcpy закрыто.";
+                    }));
+            };
+            WriteLog("[SCRCPY] Запущен как отдельное стандартное окно для " + d.Serial + ". Управление окном и изменение размера — средствами Windows/scrcpy.");
+            status.Text = "scrcpy запущен в отдельном окне: " + d.Serial;
         }
-        catch (Exception ex) { WriteLog("[SCRCPY] Ошибка запуска/встраивания: " + ex); status.Text = "Ошибка scrcpy."; }
-    }
-
-    void ResizeScrcpyWindow()
-    {
-        if (scrcpyWindow == IntPtr.Zero || !IsHandleCreated) return;
-        try
+        catch (Exception ex)
         {
-            var width = Math.Max(1, screenHost.ClientSize.Width);
-            var height = Math.Max(1, screenHost.ClientSize.Height);
-            var x = Math.Clamp(scrcpyOffset.X, 0, Math.Max(0, width - 80));
-            var y = Math.Clamp(scrcpyOffset.Y, 0, Math.Max(0, height - 60));
-            scrcpyOffset = new Point(x, y);
-            MoveWindow(scrcpyWindow, x, y, Math.Max(80, width - x), Math.Max(60, height - y), true);
+            scrcpyProcess = null;
+            WriteLog("[SCRCPY] Ошибка запуска: " + ex);
+            status.Text = "Ошибка scrcpy.";
         }
-        catch { }
-    }
-
-    void ScrcpyTitleMouseDown(object? sender, MouseEventArgs e)
-    {
-        if (e.Button != MouseButtons.Left || scrcpyWindow == IntPtr.Zero) return;
-        titleDragging = true;
-        titleDragStart = Cursor.Position;
-        scrcpyDragOrigin = scrcpyOffset;
-    }
-
-    void ScrcpyTitleMouseMove(object? sender, MouseEventArgs e)
-    {
-        if (!titleDragging || scrcpyWindow == IntPtr.Zero) return;
-        var current = Cursor.Position;
-        scrcpyOffset = new Point(scrcpyDragOrigin.X + current.X - titleDragStart.X,
-                                 scrcpyDragOrigin.Y + current.Y - titleDragStart.Y);
-        ResizeScrcpyWindow();
-    }
-
-    void ScrcpyTitleMouseUp(object? sender, MouseEventArgs e)
-    {
-        if (e.Button == MouseButtons.Left) titleDragging = false;
     }
 
     void StopScrcpy(bool writeStatus)
     {
         var p = scrcpyProcess;
         scrcpyProcess = null;
-        scrcpyWindow = IntPtr.Zero;
         try { if (p != null && !p.HasExited) p.Kill(true); p?.Dispose(); }
         catch (Exception ex) { if (writeStatus) WriteLog("[SCRCPY] Ошибка остановки: " + ex.Message); }
-        foreach (Control c in screenHost.Controls) if (c.Name == "screenHint") c.Visible = true;
         if (writeStatus) { WriteLog("[SCRCPY] Остановка запрошена."); status.Text = "Экран закрыт."; }
     }
-
-    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)] static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
-    [DllImport("user32.dll", SetLastError = true)] static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
 
     void SelectAllLog()
     {
