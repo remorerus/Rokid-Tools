@@ -80,10 +80,10 @@ The GitHub repositories named `mobile-sdk-ios-docs` and `mobile-sdk-android-docs
 - Added `RGRV101DC.AssistantBridge.csproj` and `Program.cs`: a standalone .NET 8 MCP stdio server using the official Model Context Protocol C# SDK 2.4.0.
 - Phase-one tools are read-only: `rgrv_status`, `glasses_snapshot`, and `diagnostics_collect`. They do not accept arbitrary shell commands or arbitrary ADB arguments.
 - Device snapshots require the exact serial from `rgrv_status` and re-check that ADB currently reports that exact endpoint as authorized before issuing fixed read-only queries.
-- The build workflow now compiles and publishes the MCP host into `publish/assistant-bridge`; CI success is still pending.
+- CI run 46297652908 passed: the Windows widget sample, MCP server build, MCP client handshake/tool discovery/status call, application publish, and artifact upload all succeeded. The MCP host is included under `publish/assistant-bridge` in the preview artifact.
 - Windows RGRV101DC UI has a "Мобильные мосты" page, but it explicitly reports that Android and iOS SDK adapters are not connected.
 - `mobile-bridge/README.md` and `mobile-bridge/PROTOCOL.md` remain architecture/protocol drafts; no companion apps or CXR-L adapters are implemented yet.
-- No local hardware test, MCP client test, tunnel profile, or end-to-end ChatGPT tool call has been verified.
+- The MCP protocol smoke test passed in CI (three tools discovered and `rgrv_status` called). No local hardware test, live glasses snapshot, tunnel profile, or end-to-end ChatGPT tool call has been verified.
 
 ### ChatGPT account constraint
 
