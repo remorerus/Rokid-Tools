@@ -75,6 +75,10 @@ The mobile bridge remains a separate transport adapter. CXR-L is a public Androi
 
 The GitHub repositories named `mobile-sdk-ios-docs` and `mobile-sdk-android-docs` describe the older Rokid Mobile SDK (account/binder/skill/device APIs). Do not treat those legacy APIs as CXR-L documentation or mix their credentials and API names into CXR-L adapters.
 
+## Local Windows smoke test
+
+After extracting the RGRV101DC preview ZIP, open the `assistant-bridge` subfolder and run `Test-AssistantBridge.cmd`. It launches the packaged MCP server as a child process, verifies MCP handshake and tool discovery, calls the read-only `rgrv_status` tool, and reports only whether ADB was found and how many devices ADB currently sees. It does not issue commands to the glasses or expose device serials in the test summary. For the most useful result, start RGRV101DC first so its bundled ADB/platform-tools path and ADB server are available.
+
 ## Current implementation status (2026-11-29)
 
 - Added `RGRV101DC.AssistantBridge.csproj` and `Program.cs`: a standalone .NET 8 MCP stdio server using the official Model Context Protocol C# SDK 2.4.0.
@@ -83,7 +87,7 @@ The GitHub repositories named `mobile-sdk-ios-docs` and `mobile-sdk-android-docs
 - CI run 46297652908 passed: the Windows widget sample, MCP server build, MCP client handshake/tool discovery/status call, application publish, and artifact upload all succeeded. The MCP host is included under `publish/assistant-bridge` in the preview artifact.
 - Windows RGRV101DC UI has a "Мобильные мосты" page, but it explicitly reports that Android and iOS SDK adapters are not connected.
 - `mobile-bridge/README.md` and `mobile-bridge/PROTOCOL.md` remain architecture/protocol drafts; no companion apps or CXR-L adapters are implemented yet.
-- The MCP protocol smoke test passed in CI (three tools discovered and `rgrv_status` called). No local hardware test, live glasses snapshot, tunnel profile, or end-to-end ChatGPT tool call has been verified.
+- The MCP protocol smoke test passed in CI (three tools discovered and `rgrv_status` called). The preview now includes `Test-AssistantBridge.cmd` for the same safe handshake/status check on the user's Windows PC. No live glasses snapshot, tunnel profile, or end-to-end ChatGPT tool call has been verified.
 
 ### ChatGPT account constraint
 
