@@ -3,6 +3,7 @@ using System.Text;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
+using Windows.Storage.Streams;
 
 namespace RGRV101DC;
 
@@ -12,6 +13,8 @@ internal sealed record BleAdvertisementEntry(
     short Rssi,
     string ServiceUuids,
     string ManufacturerIds,
+    string ManufacturerPayloads,
+    string AdvertisementDataSections,
     DateTime SeenUtc)
 {
     public override string ToString()
@@ -137,6 +140,8 @@ internal sealed partial class MainForm
                     args.RawSignalStrengthInDBm,
                     string.Join(", ", advertisement.ServiceUuids.Select(x => x.ToString())),
                     string.Join(", ", advertisement.ManufacturerData.Select(x => $"0x{x.CompanyId:X4}")),
+                    string.Join(" | ", advertisement.ManufacturerData.Select(x => $"0x{x.CompanyId:X4}:{BufferToHex(x.Data)}")),
+                    string.Join(" | ", advertisement.DataSections.Select(x => $"type=0x{x.DataType:X2}:{BufferToHex(x.Data)}")),
                     DateTime.UtcNow);
 
                 lock (hiBleGate)
@@ -146,6 +151,8 @@ internal sealed partial class MainForm
                         if (string.IsNullOrWhiteSpace(entry.Name)) entry = entry with { Name = old.Name };
                         if (string.IsNullOrWhiteSpace(entry.ServiceUuids)) entry = entry with { ServiceUuids = old.ServiceUuids };
                         if (string.IsNullOrWhiteSpace(entry.ManufacturerIds)) entry = entry with { ManufacturerIds = old.ManufacturerIds };
+                        if (string.IsNullOrWhiteSpace(entry.ManufacturerPayloads)) entry = entry with { ManufacturerPayloads = old.ManufacturerPayloads };
+                        if (string.IsNullOrWhiteSpace(entry.AdvertisementDataSections)) entry = entry with { AdvertisementDataSections = old.AdvertisementDataSections };
                     }
                     hiBleFound[entry.Address] = entry;
                 }
@@ -197,6 +204,15 @@ internal sealed partial class MainForm
         }
     }
 
+    static string BufferToHex(IBuffer buffer)
+    {
+        if (buffer.Length == 0) return "(empty)";
+        var bytes = new byte[buffer.Length];
+        using var reader = DataReader.FromBuffer(buffer);
+        reader.ReadBytes(bytes);
+        return Convert.ToHexString(bytes);
+    }
+
     static string BuildBleAdvertisementReport(IEnumerable<BleAdvertisementEntry> entries)
     {
         var sb = new StringBuilder();
@@ -211,6 +227,8 @@ internal sealed partial class MainForm
             sb.AppendLine("RSSI: " + item.Rssi + " dBm");
             sb.AppendLine("Service UUIDs: " + (item.ServiceUuids.Length == 0 ? "(не переданы в рекламе)" : item.ServiceUuids));
             sb.AppendLine("Manufacturer IDs: " + (item.ManufacturerIds.Length == 0 ? "(не переданы в рекламе)" : item.ManufacturerIds));
+            sb.AppendLine("Manufacturer payloads (hex): " + (item.ManufacturerPayloads.Length == 0 ? "(нет)" : item.ManufacturerPayloads));
+            sb.AppendLine("Advertisement data sections (hex): " + (item.AdvertisementDataSections.Length == 0 ? "(нет)" : item.AdvertisementDataSections));
             sb.AppendLine("Last seen UTC: " + item.SeenUtc.ToString("O"));
         }
         return sb.ToString();
