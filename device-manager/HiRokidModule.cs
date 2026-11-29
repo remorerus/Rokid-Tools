@@ -388,8 +388,9 @@ internal sealed partial class MainForm
         hiMediaList.Dock = DockStyle.Fill; hiMediaList.BackColor = Color.FromArgb(5, 5, 5);
         hiMediaList.ForeColor = Color.Gainsboro; hiMediaList.BorderStyle = BorderStyle.FixedSingle;
         var bar = HiButtons();
-        HiButton(bar, "Найти фото и видео на очках", async () => await ScanHiMedia());
-        HiButton(bar, "Забрать выбранный файл", async () => await PullHiMedia());
+        HiButton(bar, "Найти фото, видео и аудио на очках", async () => await ScanHiMedia());
+        HiButton(bar, "Забрать выбранный файл на ПК", async () => await PullHiMedia());
+        HiButton(bar, "Отправить файл с ПК на очки", async () => await PushHiMedia());
         p.Controls.Add(hiMediaList); p.Controls.Add(bar); p.Controls.Add(hiMediaStatus);
         return p;
     }
@@ -399,9 +400,9 @@ internal sealed partial class MainForm
         var d = SelectedHiReadyDevice("поиска медиаданных");
         if (d == null) return;
         hiMediaList.Items.Clear();
-        hiMediaStatus.Text = "Сканирование DCIM, Pictures и Movies…";
+        hiMediaStatus.Text = "Сканирование фото, видео, аудио и загрузок…";
         var r = await Adb("-s", d.Serial, "shell", "sh", "-c",
-            "for d in /sdcard/DCIM /sdcard/Pictures /sdcard/Movies /sdcard/Recordings; do [ -d \"$d\" ] && find \"$d\" -type f 2>/dev/null; done");
+            "for d in /sdcard/DCIM /sdcard/Pictures /sdcard/Movies /sdcard/Recordings /sdcard/Music /sdcard/Podcasts /sdcard/Download; do [ -d \"$d\" ] && find \"$d\" -type f 2>/dev/null; done");
         foreach (var line in r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
             if (line.Trim().Length > 0) hiMediaList.Items.Add(line.Trim());
         hiMediaStatus.Text = $"Найдено файлов: {hiMediaList.Items.Count}. Exit: {r.Code}. Доступ зависит от прав и структуры каталогов прошивки.";
@@ -419,6 +420,54 @@ internal sealed partial class MainForm
         var r = await Adb("-s", d.Serial, "pull", remote, dialog.FileName);
         hiMediaStatus.Text = r.Code == 0 ? "Файл скопирован: " + dialog.FileName : "Копирование не подтверждено: " + r.Output;
         WriteLog("[HI ROKID/MEDIA] pull " + remote + " exit=" + r.Code + "; " + r.Output);
+    }
+
+    async Task PushHiMedia()
+    {
+        var d = SelectedHiReadyDevice("передачи файла на очки");
+        if (d == null) return;
+        using var dialog = new OpenFileDialog
+        {
+            Title = "Выберите фото, видео или аудио для передачи на очки",
+            Filter = "Медиафайлы|*.jpg;*.jpeg;*.png;*.webp;*.mp4;*.mov;*.m4v;*.mkv;*.mp3;*.m4a;*.wav;*.aac;*.ogg;*.flac|Все файлы|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        var ext = Path.GetExtension(dialog.FileName).ToLowerInvariant();
+        var destination = ext switch
+        {
+            ".jpg" or ".jpeg" or ".png" or ".webp" => "/sdcard/Pictures/RGRV101DC",
+            ".mp4" or ".mov" or ".m4v" or ".mkv" => "/sdcard/Movies/RGRV101DC",
+            ".mp3" or ".m4a" or ".wav" or ".aac" or ".ogg" or ".flac" => "/sdcard/Music/RGRV101DC",
+            _ => "/sdcard/Download/RGRV101DC"
+        };
+
+        hiMediaStatus.Text = "Подготавливаю каталог на очках…";
+        var mkdir = await Adb("-s", d.Serial, "shell", "mkdir", "-p", destination);
+        if (mkdir.Code != 0)
+        {
+            hiMediaStatus.Text = "Не удалось создать каталог на очках: " + mkdir.Output;
+            WriteLog("[HI ROKID/MEDIA] mkdir failed exit=" + mkdir.Code + "; " + mkdir.Output);
+            return;
+        }
+
+        var remote = destination + "/" + Path.GetFileName(dialog.FileName);
+        hiMediaStatus.Text = "Передаю файл на очки: " + Path.GetFileName(dialog.FileName);
+        var push = await Adb("-s", d.Serial, "push", dialog.FileName, remote);
+        if (push.Code != 0)
+        {
+            hiMediaStatus.Text = "Передача не подтверждена: " + push.Output;
+            WriteLog("[HI ROKID/MEDIA] push failed " + remote + " exit=" + push.Code + "; " + push.Output);
+            return;
+        }
+
+        var scan = await Adb("-s", d.Serial, "shell", "am", "broadcast",
+            "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", "file://" + remote);
+        hiMediaStatus.Text = "Файл передан: " + remote + ". Индексация галереи запрошена; её завершение зависит от прошивки.";
+        WriteLog("[HI ROKID/MEDIA] push success " + remote + "; media-scan exit=" + scan.Code + "; " + scan.Output);
+        await ScanHiMedia();
     }
 
     Control BuildHiResources()
