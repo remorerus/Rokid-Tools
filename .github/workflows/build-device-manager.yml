@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "device-manager/**"
+      - "widget-sdk/**"
       - ".github/workflows/build-device-manager.yml"
 
 jobs:
@@ -31,6 +32,9 @@ jobs:
           $exe = Get-ChildItem "$env:RUNNER_TEMP\scrcpy" -Filter scrcpy.exe -Recurse | Select-Object -First 1
           if (-not $exe) { throw "scrcpy.exe отсутствует в загруженном архиве." }
           "SCRCPY_DIR=$($exe.Directory.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build Windows widget SDK sample
+        shell: pwsh
+        run: dotnet build widget-sdk/samples/windows-clock/WindowsClockWidget.csproj -c Release
       - name: Publish application
         shell: pwsh
         run: |
