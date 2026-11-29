@@ -330,6 +330,7 @@ internal sealed partial class MainForm : Form
         WriteLog($"Поиск завершён. Физических устройств: {devices.Count}; Wi-Fi endpoints: {endpoints.Count}; исходных ADB-подключений: {Math.Max(0, list.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length - 1)}.");
         status.Text = $"Устройств: {devices.Count}   •   Wi-Fi endpoints: {endpoints.Count}";
         RefreshSaved();
+        RefreshHiDeviceSelector();
     }
 
     static List<string> MdnsEndpoints(string text)
