@@ -303,6 +303,7 @@ internal sealed partial class MainForm
         HiButton(bar, "Обновить инвентаризацию", async () => await RefreshHiAixInventory());
         HiButton(bar, "Включить Developer Mode", async () => await EnableHiAixDeveloperMode());
         HiButton(bar, "Widget layout", async () => await ReadHiWidgetLayout());
+        HiButton(bar, "Запустить AIUI-виджет на очках", async () => await LaunchHiAixWidget());
         HiButton(bar, "Установить локальный .aix", async () => await InstallAixPackage());
         hiAiuiOutput.Dock = DockStyle.Fill; hiAiuiOutput.Multiline = true; hiAiuiOutput.ReadOnly = true;
         hiAiuiOutput.ScrollBars = ScrollBars.Both; hiAiuiOutput.WordWrap = false;
@@ -339,6 +340,44 @@ internal sealed partial class MainForm
         var r = await RunAixCommand(new[] { "widget-layout", "show" }, d.Serial);
         hiAiuiOutput.Text = r.Output;
         WriteLog("[HI ROKID/AIUI] widget-layout show exit=" + r.Code + "; " + r.Output);
+    }
+
+    async Task LaunchHiAixWidget()
+    {
+        var d = SelectedHiReadyDevice("запуска AIUI-виджета на очках");
+        if (d == null) return;
+        var agent = Ask("Путь к установленному AIUI-агенту или каталогу проекта:", "");
+        if (string.IsNullOrWhiteSpace(agent)) return;
+        var widget = Ask("Точный путь Widget из app.json, например widgets/clock/index:", "");
+        if (string.IsNullOrWhiteSpace(widget)) return;
+        var args = new List<string> { "launch-widget", agent.Trim(), widget.Trim() };
+        var position = Ask("Начальная позиция в сетке (необязательно, оставьте пустым для автоматической):", "");
+        if (!string.IsNullOrWhiteSpace(position))
+        {
+            if (!int.TryParse(position.Trim(), out var parsedPosition) || parsedPosition < 0)
+            {
+                MessageBox.Show(this, "Позиция должна быть целым неотрицательным числом.");
+                return;
+            }
+            args.Add("--position");
+            args.Add(parsedPosition.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        var parameters = Ask("Параметры Widget в JSON (необязательно):", "");
+        if (!string.IsNullOrWhiteSpace(parameters))
+        {
+            try { using var _ = System.Text.Json.JsonDocument.Parse(parameters); }
+            catch (Exception ex) { MessageBox.Show(this, "Некорректный JSON: " + ex.Message); return; }
+            args.Add("--params");
+            args.Add(parameters);
+        }
+        hiAiuiOutput.Text = "Отправляю запрос запуска AIUI Widget через официальную AIX CLI…";
+        var result = await RunAixCommand(args.ToArray(), d.Serial);
+        hiAiuiOutput.Text = result.Output;
+        WriteLog("[HI ROKID/AIUI/WIDGET] launch-widget exit=" + result.Code + "; " + result.Output);
+        if (result.Code == 0)
+        {
+            hiAiuiOutput.AppendText("\r\n\r\nКоманда CLI завершилась с exit 0. Это подтверждает принятие команды, но не доказывает, что Widget отрисовался на очках. Проверьте экран очков и затем обновите Widget layout.");
+        }
     }
 
     Control BuildHiMedia()
