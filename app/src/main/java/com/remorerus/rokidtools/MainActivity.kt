@@ -57,7 +57,9 @@ class MainActivity : Activity() {
         root.addView(subtitle)
         root.addView(statusView, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
 
-        addButton(root, "Обновить состояние", ::refreshStatus)\n        addButton(root, "Запустить фоновую диагностику", ::startDiagnosticMonitor)\n        addButton(root, "Остановить фоновую диагностику", ::stopDiagnosticMonitor)
+        addButton(root, "Обновить состояние", ::refreshStatus)
+        addButton(root, "Запустить фоновую диагностику", ::startDiagnosticMonitor)
+        addButton(root, "Остановить фоновую диагностику", ::stopDiagnosticMonitor)
         addButton(root, "Отладка по Wi-Fi (ADB)", ::openWirelessDebugging)
         addButton(root, "Параметры разработчика") { openSettings(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS) }
         addButton(root, "Специальные возможности") { openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
@@ -92,7 +94,20 @@ class MainActivity : Activity() {
         ).apply { bottomMargin = 5 })
     }
 
-    private fun startDiagnosticMonitor() {\n        try {\n            val intent = Intent(this, DiagnosticMonitorService::class.java)\n            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)\n            Toast.makeText(this, "Фоновая диагностика запущена. Она продолжит работу после закрытия экрана приложения.", Toast.LENGTH_LONG).show()\n        } catch (e: Exception) {\n            Toast.makeText(this, "Не удалось запустить диагностику: ${e.message}", Toast.LENGTH_LONG).show()\n        }\n    }\n\n    private fun stopDiagnosticMonitor() {\n        stopService(Intent(this, DiagnosticMonitorService::class.java))\n        Toast.makeText(this, "Остановка фоновой диагностики запрошена", Toast.LENGTH_SHORT).show()\n    }\n\n    private fun openSettings(action: String) {
+    private fun startDiagnosticMonitor() {
+        try {
+            val intent = Intent(this, DiagnosticMonitorService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            Toast.makeText(this, "Фоновая диагностика запущена. Она продолжит работу после закрытия экрана приложения.", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Не удалось запустить диагностику: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun stopDiagnosticMonitor() {
+        stopService(Intent(this, DiagnosticMonitorService::class.java))
+        Toast.makeText(this, "Остановка фоновой диагностики запрошена", Toast.LENGTH_SHORT).show()
+    }\n\n    private fun openSettings(action: String) {
         try {
             startActivity(Intent(action))
         } catch (e: Exception) {
