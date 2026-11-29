@@ -228,28 +228,68 @@ internal sealed partial class MainForm : Form
         var list = await Adb("devices", "-l");
         var mdns = await Adb("mdns", "services");
         devices.Clear();
+
+        // A single pair of Rokid glasses can appear twice in ADB: once as a
+        // classic host:port connection and once as an mDNS TLS connection.
+        // Resolve a device-side identity before populating the physical-device list.
+        async Task<string> PhysicalIdentity(string serial)
+        {
+            foreach (var property in new[] { "ro.serialno", "ro.boot.serialno" })
+            {
+                var value = await Adb("-s", serial, "shell", "getprop", property);
+                var candidate = value.Output.Trim();
+                if (value.Code == 0 && !string.IsNullOrWhiteSpace(candidate) &&
+                    !candidate.Equals("unknown", StringComparison.OrdinalIgnoreCase) &&
+                    candidate != "0")
+                    return "serial:" + candidate;
+            }
+
+            // Some builds do not expose ro.serialno; Android ID is a fallback
+            // that is shared by simultaneous ADB transports to the same device.
+            var androidId = await Adb("-s", serial, "shell", "settings", "get", "secure", "android_id");
+            var id = androidId.Output.Trim();
+            if (androidId.Code == 0 && !string.IsNullOrWhiteSpace(id) &&
+                !id.Equals("null", StringComparison.OrdinalIgnoreCase) &&
+                !id.Equals("unknown", StringComparison.OrdinalIgnoreCase))
+                return "android-id:" + id;
+
+            // Never merge two devices solely because their model/product match.
+            return "adb:" + serial;
+        }
+
+        var physicalDevices = new Dictionary<string, Device>(StringComparer.OrdinalIgnoreCase);
         foreach (var line in list.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1))
         {
             var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 2 || parts[0].StartsWith("*")) continue;
             string Attr(string key) => parts.FirstOrDefault(x => x.StartsWith(key + ":", StringComparison.Ordinal))?.Substring(key.Length + 1) ?? "";
             var serial = parts[0];
-            var isNetworkAdb = serial.StartsWith("adb-", StringComparison.OrdinalIgnoreCase) || serial.Contains("_adb-tls-connect", StringComparison.OrdinalIgnoreCase) || serial.Contains(":", StringComparison.Ordinal);
-            // Classic wireless ADB uses host:port (for example 192.168.1.20:5555).
-            // Do not label it USB merely because it lacks the newer adb- serial prefix.
-            var transport = isNetworkAdb ? "Wi-Fi / TCP-IP" : "USB";
-            devices.Add(new Device(serial, parts[1], Attr("model"), Attr("product"), transport));
+            var isNetworkAdb = serial.StartsWith("adb-", StringComparison.OrdinalIgnoreCase) ||
+                serial.Contains("_adb-tls-connect", StringComparison.OrdinalIgnoreCase) ||
+                serial.Contains(":", StringComparison.Ordinal);
+            // Keep the internal value "Wi-Fi" because saved-profile logic uses it.
+            var transport = isNetworkAdb ? "Wi-Fi" : "USB";
+            var candidate = new Device(serial, parts[1], Attr("model"), Attr("product"), transport);
+            var identity = parts[1] == "device" ? await PhysicalIdentity(serial) : "adb:" + serial;
+
+            if (!physicalDevices.TryGetValue(identity, out var existing) ||
+                (serial.Contains("_adb-tls-connect", StringComparison.OrdinalIgnoreCase) &&
+                 !existing.Serial.Contains("_adb-tls-connect", StringComparison.OrdinalIgnoreCase)))
+                physicalDevices[identity] = candidate;
         }
+
+        devices.AddRange(physicalDevices.Values);
         grid.Rows.Clear();
         foreach (var d in devices)
         {
             var profile = saved.FirstOrDefault(x => x.Serial == d.Serial || (!string.IsNullOrEmpty(x.ConnectEndpoint) && d.Serial.Contains(x.ConnectEndpoint, StringComparison.OrdinalIgnoreCase)));
-            grid.Rows.Add(profile?.Name ?? (d.Model.Length > 0 ? d.Model : d.Product.Length > 0 ? d.Product : d.Serial), d.State, d.Transport);
+            var transportLabel = d.Transport == "Wi-Fi" ? "Wi-Fi / TCP-IP" : "USB";
+            grid.Rows.Add(profile?.Name ?? (d.Model.Length > 0 ? d.Model : d.Product.Length > 0 ? d.Product : d.Serial), d.State, transportLabel);
         }
         var endpoints = MdnsEndpoints(mdns.Output);
         mdnsEndpoints.Clear(); mdnsEndpoints.AddRange(endpoints);
         foreach (var endpoint in endpoints) WriteLog("Найден Wi-Fi endpoint: " + endpoint);
-        WriteLog($"Поиск завершён. ADB устройств: {devices.Count}; Wi-Fi endpoints: {endpoints.Count}.");
+        WriteLog($"Поиск завершён. Физических устройств: {devices.Count}; Wi-Fi endpoints: {endpoints.Count}; исходных ADB-подключений: {Math.Max(0, list.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length - 1)}.");
         status.Text = $"Устройств: {devices.Count}   •   Wi-Fi endpoints: {endpoints.Count}";
         RefreshSaved();
     }
