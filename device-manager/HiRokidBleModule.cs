@@ -204,13 +204,19 @@ internal sealed partial class MainForm
         }
     }
 
-    static string BufferToHex(IBuffer buffer)
+    static byte[] BufferToBytes(IBuffer buffer)
     {
-        if (buffer.Length == 0) return "(empty)";
+        if (buffer.Length == 0) return Array.Empty<byte>();
         var bytes = new byte[buffer.Length];
         using var reader = DataReader.FromBuffer(buffer);
         reader.ReadBytes(bytes);
-        return Convert.ToHexString(bytes);
+        return bytes;
+    }
+
+    static string BufferToHex(IBuffer buffer)
+    {
+        var bytes = BufferToBytes(buffer);
+        return bytes.Length == 0 ? "(empty)" : Convert.ToHexString(bytes);
     }
 
     static string BuildBleAdvertisementReport(IEnumerable<BleAdvertisementEntry> entries)
@@ -308,6 +314,37 @@ internal sealed partial class MainForm
                             {
                                 sb.AppendLine("    UUID: " + cachedChar.Uuid);
                                 sb.AppendLine("    Properties: " + cachedChar.CharacteristicProperties);
+
+                                // Read only the two documented-as-readable Rokid vendor characteristics
+                                // from the Windows GATT cache. Never write or enable notifications.
+                                if (cachedService.Uuid == Guid.Parse("00009100-0000-1000-8000-00805f9b34fb")
+                                    && (cachedChar.Uuid == Guid.Parse("00009300-0000-1000-8000-00805f9b34fb")
+                                        || cachedChar.Uuid == Guid.Parse("00009301-0000-1000-8000-00805f9b34fb")))
+                                {
+                                    sb.AppendLine("    Cached value read requested: True");
+                                    try
+                                    {
+                                        var cachedValue = await cachedChar.ReadValueAsync(BluetoothCacheMode.Cached);
+                                        sb.AppendLine("    Cached read status: " + cachedValue.Status);
+                                        if (cachedValue.Status == GattCommunicationStatus.Success)
+                                        {
+                                            var bytes = BufferToBytes(cachedValue.Value);
+                                            sb.AppendLine("    Cached value length: " + bytes.Length + " bytes");
+                                            sb.AppendLine("    Cached value (hex): " + (bytes.Length == 0 ? "(empty)" : Convert.ToHexString(bytes)));
+                                            var decoded = Encoding.UTF8.GetString(bytes);
+                                            var printable = new string(decoded.Select(ch => char.IsControl(ch) ? ' ' : ch).ToArray()).Trim();
+                                            sb.AppendLine("    Cached value (UTF-8, best-effort): " + (printable.Length == 0 ? "(empty or non-text data)" : printable));
+                                        }
+                                        else
+                                        {
+                                            sb.AppendLine("    Cached value: (not available; Windows returned " + cachedValue.Status + ")");
+                                        }
+                                    }
+                                    catch (Exception cachedReadEx)
+                                    {
+                                        sb.AppendLine("    Cached read error: " + cachedReadEx.GetType().Name + ": " + cachedReadEx.Message);
+                                    }
+                                }
                             }
                         }
                         catch (Exception cachedCharEx)
@@ -317,7 +354,7 @@ internal sealed partial class MainForm
                         cachedService.Dispose();
                     }
                     sb.AppendLine("Cached Rokid vendor service 9100 present: " + cachedHasRokidService);
-                    sb.AppendLine("Cached data is diagnostic only. No cached characteristic values are read or written.");
+                    sb.AppendLine("Cached characteristic values 9300/9301 were requested read-only when present; cache freshness is not guaranteed. No writes or notifications.");
                 }
                 catch (Exception cacheEx)
                 {
@@ -368,7 +405,7 @@ internal sealed partial class MainForm
             sb.AppendLine();
             sb.AppendLine("Connection status after GATT query: " + device.ConnectionStatus);
             sb.AppendLine("GATT session status at end: " + (session?.SessionStatus.ToString() ?? "(not created)"));
-            sb.AppendLine("Only vendor characteristics 9300 and 9301 were read when available. No characteristic values were written; no notifications were enabled.");
+            sb.AppendLine("Read-only scope: vendor characteristics 9300/9301 are read when available (uncached live result, or cached fallback if live discovery fails). No characteristic values were written; no notifications were enabled.");
             hiBleStatus.Text = servicesResult.Status == GattCommunicationStatus.Success
                 ? $"GATT-опрос завершён. Служб: {servicesResult.Services.Count}. Запись не выполнялась."
                 : "GATT-опрос завершился статусом " + servicesResult.Status + ".";
