@@ -17,6 +17,7 @@ await builder.Build().RunAsync();
 [McpServerToolType]
 public static class RgrvReadOnlyTools
 {
+    private sealed record DeviceInfo(string Serial, string State, string Model, string Product);
     private static readonly string AdbPath = FindAdb();
 
     [McpServerTool(Name = "rgrv_status")]
@@ -135,9 +136,9 @@ public static class RgrvReadOnlyTools
         }
     }
 
-    private static List<object> ParseDevices(string output)
+    private static List<DeviceInfo> ParseDevices(string output)
     {
-        var result = new List<object>();
+        var result = new List<DeviceInfo>();
         foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
         {
             var trimmed = line.Trim();
@@ -149,7 +150,7 @@ public static class RgrvReadOnlyTools
             if (parts.Length < 2 || !IsSafeSerial(parts[0])) continue;
             var model = Regex.Match(trimmed, @"(?:^|\s)model:(\S+)").Groups[1].Value;
             var product = Regex.Match(trimmed, @"(?:^|\s)product:(\S+)").Groups[1].Value;
-            result.Add(new { serial = parts[0], state = parts[1], model, product });
+            result.Add(new DeviceInfo(parts[0], parts[1], model, product));
         }
         return result;
     }
