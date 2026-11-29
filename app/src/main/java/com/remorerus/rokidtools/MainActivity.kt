@@ -105,8 +105,14 @@ class MainActivity : Activity() {
     }
 
     private fun stopDiagnosticMonitor() {
-        stopService(Intent(this, DiagnosticMonitorService::class.java))
-        Toast.makeText(this, "Остановка фоновой диагностики запрошена", Toast.LENGTH_SHORT).show()
+        // Route stop through onStartCommand so the service can record the stop event.
+        val intent = Intent(this, DiagnosticMonitorService::class.java).setAction(DiagnosticMonitorService.ACTION_STOP)
+        try {
+            startService(intent)
+            Toast.makeText(this, "Остановка фоновой диагностики запрошена", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Не удалось отправить команду остановки: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun openSettings(action: String) {
