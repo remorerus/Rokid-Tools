@@ -16,7 +16,11 @@ This directory belongs to **RGRV101DC (Windows Rokid Control Center)**. It is no
 - CXR-M is a separate business SDK for Android only; it is not the default route for this project and is documented as incompatible with running Rokid AI App alongside it on the same phone.
 - The older Rokid Mobile SDK documentation also exists for Android/iOS. Do not mix its APIs or version numbers with CXR-L.
 - The linked GitHub repositories named mobile-sdk-ios-docs and mobile-sdk-android-docs document the older Rokid Mobile SDK (account/binder/skill/device APIs); they are not sufficient CXR-L API references. Do not copy their API names, credentials, or pairing flows into CXR-L adapters.
-- The exact CXR-L iOS and Android API signatures, SDK package versions, authorization flow, and supported feature matrix must be taken from the matching CXR-L release docs/sample before implementation. Validate compatibility against the actual global Hi Rokid app version and glasses firmware; do not infer it from the SDK overview alone.
+- The official overview currently lists CXR-L 1.1.2 for Android + iOS, but the detailed readable API snapshot located is older (Android 1.0.3 / iOS 1.0.1). Obtain the matching current platform samples and verify exact API signatures before implementation. Validate compatibility against the actual global Hi Rokid app version and glasses firmware; do not infer it from the overview alone.
+
+## CXR-L capability research
+
+See [CXR-L capability matrix and integration research](CXR-L-CAPABILITY-MATRIX.md). Key boundary: CXR-L is a mobile-side extension through the official Hi Rokid / Rokid AI app, not a full replacement for its pairing, cloud account, Agent Store, resource update, or all-settings interface. Keep pairing in Hi Rokid. Do not enable photo/audio until both link and scene-ready callbacks have been verified. Android and iOS have separate native SDK integrations and must be tested independently.
 
 ## Planned companion responsibilities
 
