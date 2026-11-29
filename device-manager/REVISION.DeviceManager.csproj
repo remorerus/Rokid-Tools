@@ -5,7 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>REVISIONDeviceManager</AssemblyName>
-    <RootNamespace>REVision.DeviceManager</RootNamespace>
+    <AssemblyName>RGRV101DC</AssemblyName>
+    <RootNamespace>RGRV101DC</RootNamespace>
   </PropertyGroup>
 </Project>
