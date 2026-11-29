@@ -77,16 +77,23 @@ The GitHub repositories named `mobile-sdk-ios-docs` and `mobile-sdk-android-docs
 
 ## Current implementation status (2026-11-29)
 
+- Added `RGRV101DC.AssistantBridge.csproj` and `Program.cs`: a standalone .NET 8 MCP stdio server using the official Model Context Protocol C# SDK 2.4.0.
+- Phase-one tools are read-only: `rgrv_status`, `glasses_snapshot`, and `diagnostics_collect`. They do not accept arbitrary shell commands or arbitrary ADB arguments.
+- Device snapshots require the exact serial from `rgrv_status` and re-check that ADB currently reports that exact endpoint as authorized before issuing fixed read-only queries.
+- The build workflow now compiles and publishes the MCP host into `publish/assistant-bridge`; CI success is still pending.
 - Windows RGRV101DC UI has a "Мобильные мосты" page, but it explicitly reports that Android and iOS SDK adapters are not connected.
-- `mobile-bridge/README.md` and `mobile-bridge/PROTOCOL.md` are architecture/protocol drafts only.
-- No Android companion project, iOS companion project, Windows MCP host, MCP tunnel profile, or end-to-end ChatGPT tool call has been verified in this branch.
-- The next implementation sequence is: freeze the command-broker contract; implement local Windows MCP host with read-only tools; test it locally; add scoped write tools and approvals; then implement Android CXR-L adapter; implement iOS CXR-L adapter on macOS/Xcode; finally validate the tunnel and ChatGPT account eligibility.
+- `mobile-bridge/README.md` and `mobile-bridge/PROTOCOL.md` remain architecture/protocol drafts; no companion apps or CXR-L adapters are implemented yet.
+- No local hardware test, MCP client test, tunnel profile, or end-to-end ChatGPT tool call has been verified.
 
-## Official references
+### ChatGPT account constraint
 
-- Rokid CXR-L SDK overview: https://developerdoc.rokid.com/sdk?lang=en
-- Legacy iOS Mobile SDK docs (not CXR-L): https://github.com/rokid/mobile-sdk-ios-docs
-- Legacy Android Mobile SDK docs (not CXR-L): https://github.com/rokid/mobile-sdk-android-docs
-- OpenAI custom MCP server setup: https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
-- OpenAI Secure MCP Tunnel: https://developers.openai.com/api/docs/guides/secure-mcp-tunnels
-- OpenAI MCP servers: https://developers.openai.com/api/docs/guides/tools-connectors-mcp
+OpenAI's current Help Center documentation lists custom MCP server connections for Business and Enterprise/Edu; Pro is limited to read/fetch permissions. Free is not listed as eligible for custom MCP server connections. Secure MCP Tunnel does not remove this workspace/account eligibility requirement. A separate Responses API integration is possible but requires an OpenAI API project/key and separate API billing.
+
+### Next implementation sequence
+
+1. Pass CI build and inspect the published artifact.
+2. Run the MCP stdio host locally and validate tool discovery/calls with an MCP inspector/client.
+3. Add the companion-independent command broker and scoped approval model.
+4. Implement Android CXR-L adapter and test on the user's Android tablet.
+5. Implement iOS CXR-L adapter on macOS/Xcode and test on the user's iPhone.
+6. Choose the actual assistant connection path: eligible ChatGPT MCP workspace, or a separate Responses API client.
