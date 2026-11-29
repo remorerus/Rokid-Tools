@@ -258,6 +258,7 @@ internal sealed partial class MainForm : Form
         }
 
         var physicalDevices = new Dictionary<string, Device>(StringComparer.OrdinalIgnoreCase);
+        var activeIdentityBySerial = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var line in list.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1))
         {
             var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -271,11 +272,41 @@ internal sealed partial class MainForm : Form
             var transport = isNetworkAdb ? "Wi-Fi" : "USB";
             var candidate = new Device(serial, parts[1], Attr("model"), Attr("product"), transport);
             var identity = parts[1] == "device" ? await PhysicalIdentity(serial) : "adb:" + serial;
+            if (parts[1] == "device") activeIdentityBySerial[serial] = identity;
 
             if (!physicalDevices.TryGetValue(identity, out var existing) ||
                 (serial.Contains("_adb-tls-connect", StringComparison.OrdinalIgnoreCase) &&
                  !existing.Serial.Contains("_adb-tls-connect", StringComparison.OrdinalIgnoreCase)))
                 physicalDevices[identity] = candidate;
+        }
+
+        // Reconcile saved profiles only when both transports are currently online
+        // and device-side identity proves they are the same physical glasses.
+        // Keep one profile and prefer the TLS transport; never delete offline profiles.
+        var savedGroups = saved
+            .Where(p => activeIdentityBySerial.ContainsKey(p.Serial))
+            .GroupBy(p => activeIdentityBySerial[p.Serial], StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .ToList();
+        var savedChanged = false;
+        foreach (var group in savedGroups)
+        {
+            var keep = group.OrderByDescending(p => p.Serial.Contains("_adb-tls-connect", StringComparison.OrdinalIgnoreCase)).First();
+            var active = physicalDevices[group.Key];
+            keep.Serial = active.Serial;
+            keep.Transport = active.Transport;
+            if (active.Transport == "Wi-Fi") keep.ConnectEndpoint = Endpoint(active.Serial);
+            foreach (var duplicate in group.Where(p => !ReferenceEquals(p, keep)).ToList())
+                saved.Remove(duplicate);
+            savedChanged = true;
+            WriteLog($"[DEVICES] Объединены сохранённые профили одного устройства: {group.Count()} → 1 ({keep.Name}).");
+        }
+        if (savedChanged)
+        {
+            var path = Path.Combine(dataDir, "devices.json");
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(saved, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp, path, true);
         }
 
         devices.AddRange(physicalDevices.Values);
