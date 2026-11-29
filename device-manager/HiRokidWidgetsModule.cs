@@ -1,0 +1,255 @@
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Text.Json;
+using System.IO.Compression;
+using RGRV101DC.WidgetSdk;
+
+namespace RGRV101DC;
+
+internal sealed partial class MainForm
+{
+    readonly ListBox hiWidgetsList = new();
+    readonly Panel hiWidgetViewHost = new();
+    readonly Label hiWidgetsStatus = new();
+    readonly List<LoadedHiWidget> loadedHiWidgets = new();
+    readonly string hiWidgetsDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "RGRV101DC", "HiRokid", "Widgets");
+
+    sealed record HiWidgetManifest(string Id, string Name, string Version, string Description, string EntryAssembly, string EntryType);
+    sealed record LoadedHiWidget(HiWidgetManifest Manifest, string Directory, IHiRokidWidget Instance, AssemblyLoadContext LoadContext);
+
+    void BuildHiWidgetsPage(TabPage page)
+    {
+        page.Padding = new Padding(8);
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 17, 17), ColumnCount = 2, RowCount = 3, Padding = new Padding(8) };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        page.Controls.Add(root);
+
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = root.BackColor };
+        HiButton(actions, "Установить виджет (.zip)", InstallHiWidgetPackage);
+        HiButton(actions, "Обновить список", RefreshHiWidgets);
+        HiButton(actions, "Открыть выбранный", OpenSelectedHiWidget);
+        HiButton(actions, "Закрыть виджет", CloseHiWidget);
+        root.Controls.Add(actions, 0, 0);
+        root.SetColumnSpan(actions, 2);
+
+        hiWidgetsList.Dock = DockStyle.Fill;
+        hiWidgetsList.BackColor = Color.FromArgb(5, 5, 5);
+        hiWidgetsList.ForeColor = Color.Gainsboro;
+        hiWidgetsList.BorderStyle = BorderStyle.FixedSingle;
+        hiWidgetsList.SelectedIndexChanged += (_, _) => ShowHiWidgetDetails();
+        root.Controls.Add(hiWidgetsList, 0, 1);
+
+        hiWidgetViewHost.Dock = DockStyle.Fill;
+        hiWidgetViewHost.BackColor = Color.FromArgb(10, 10, 10);
+        hiWidgetViewHost.BorderStyle = BorderStyle.FixedSingle;
+        root.Controls.Add(hiWidgetViewHost, 1, 1);
+
+        hiWidgetsStatus.Dock = DockStyle.Fill;
+        hiWidgetsStatus.ForeColor = Color.Silver;
+        hiWidgetsStatus.TextAlign = ContentAlignment.MiddleLeft;
+        root.Controls.Add(hiWidgetsStatus, 0, 2);
+        root.SetColumnSpan(hiWidgetsStatus, 2);
+        RefreshHiWidgets();
+    }
+
+    void RefreshHiWidgets()
+    {
+        CloseHiWidget();
+        foreach (var loaded in loadedHiWidgets)
+            try { loaded.LoadContext.Unload(); } catch { }
+        loadedHiWidgets.Clear();
+        hiWidgetsList.Items.Clear();
+        Directory.CreateDirectory(hiWidgetsDirectory);
+
+        foreach (var folder in Directory.GetDirectories(hiWidgetsDirectory))
+        {
+            var manifestPath = Path.Combine(folder, "widget.json");
+            if (!File.Exists(manifestPath)) continue;
+            try
+            {
+                var manifest = JsonSerializer.Deserialize<HiWidgetManifest>(File.ReadAllText(manifestPath));
+                if (manifest == null || !IsSafeWidgetId(manifest.Id) ||
+                    string.IsNullOrWhiteSpace(manifest.EntryAssembly) || Path.GetFileName(manifest.EntryAssembly) != manifest.EntryAssembly)
+                    continue;
+                var assemblyPath = Path.Combine(folder, manifest.EntryAssembly);
+                if (!File.Exists(assemblyPath)) continue;
+                var context = new HiWidgetLoadContext(assemblyPath);
+                var assembly = context.LoadFromAssemblyPath(assemblyPath);
+                var type = assembly.GetType(manifest.EntryType, throwOnError: true, ignoreCase: false)!;
+                if (!typeof(IHiRokidWidget).IsAssignableFrom(type) ||
+                    Activator.CreateInstance(type) is not IHiRokidWidget instance)
+                {
+                    context.Unload();
+                    continue;
+                }
+                loadedHiWidgets.Add(new LoadedHiWidget(manifest, folder, instance, context));
+                hiWidgetsList.Items.Add($"{manifest.Name} · {manifest.Version} [{manifest.Id}]");
+            }
+            catch (Exception ex)
+            {
+                WriteLog("[HI ROKID/WIDGET] Не удалось загрузить " + folder + ": " + ex.Message);
+            }
+        }
+        hiWidgetsStatus.Text = $"Найдено Windows-виджетов: {loadedHiWidgets.Count}. Каталог: {hiWidgetsDirectory}";
+        WriteLog("[HI ROKID/WIDGET] Список расширений обновлён: " + loadedHiWidgets.Count);
+    }
+
+    void ShowHiWidgetDetails()
+    {
+        var index = hiWidgetsList.SelectedIndex;
+        if (index < 0 || index >= loadedHiWidgets.Count) return;
+        var item = loadedHiWidgets[index].Manifest;
+        hiWidgetsStatus.Text = $"{item.Name} · {item.Version} · {item.Id} — {item.Description}";
+    }
+
+    void OpenSelectedHiWidget()
+    {
+        var index = hiWidgetsList.SelectedIndex;
+        if (index < 0 || index >= loadedHiWidgets.Count)
+        {
+            MessageBox.Show(this, "Выберите виджет в списке.");
+            return;
+        }
+        CloseHiWidget();
+        var loaded = loadedHiWidgets[index];
+        try
+        {
+            var serial = (hiDeviceSelector.SelectedItem as Device)?.Serial;
+            var context = new HiRokidWidgetContext(serial, loaded.Directory, RunHiWidgetAdbAsync,
+                message => WriteLog("[HI ROKID/WIDGET/" + loaded.Manifest.Id + "] " + message));
+            var view = loaded.Instance.CreateView(context);
+            if (view == null) throw new InvalidOperationException("Виджет вернул пустое представление.");
+            view.Dock = DockStyle.Fill;
+            hiWidgetViewHost.Controls.Add(view);
+            hiWidgetsStatus.Text = "Открыт: " + loaded.Manifest.Name;
+            WriteLog("[HI ROKID/WIDGET] Открыт " + loaded.Manifest.Id);
+        }
+        catch (Exception ex)
+        {
+            hiWidgetsStatus.Text = "Ошибка запуска: " + ex.Message;
+            WriteLog("[HI ROKID/WIDGET] Ошибка запуска " + loaded.Manifest.Id + ": " + ex);
+            MessageBox.Show(this, ex.Message, "Ошибка виджета", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    void CloseHiWidget()
+    {
+        foreach (Control control in hiWidgetViewHost.Controls.Cast<Control>().ToArray())
+        {
+            hiWidgetViewHost.Controls.Remove(control);
+            control.Dispose();
+        }
+    }
+
+    async Task<HiRokidCommandResult> RunHiWidgetAdbAsync(string[] arguments, CancellationToken cancellationToken)
+    {
+        var selected = hiDeviceSelector.SelectedItem as Device;
+        if (selected == null || selected.State != "device")
+            return new HiRokidCommandResult(-10, "No authorized glasses selected in Hi Rokid workspace.");
+        var result = await Adb(new[] { "-s", selected.Serial }.Concat(arguments).ToArray());
+        cancellationToken.ThrowIfCancellationRequested();
+        return new HiRokidCommandResult(result.Code, result.Output);
+    }
+
+    void InstallHiWidgetPackage()
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Filter = "RGRV101DC widget package (*.zip)|*.zip",
+            Title = "Установить Windows-виджет"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        var staging = Path.Combine(Path.GetTempPath(), "rgrv-widget-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(staging);
+            using (var archive = ZipFile.OpenRead(dialog.FileName))
+            {
+                foreach (var entry in archive.Entries)
+                {
+                    var destination = Path.GetFullPath(Path.Combine(staging, entry.FullName));
+                    var prefix = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
+                    if (!destination.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Архив содержит недопустимый путь.");
+                    if (entry.FullName.EndsWith("/", StringComparison.Ordinal) || entry.FullName.EndsWith("\\", StringComparison.Ordinal))
+                    {
+                        Directory.CreateDirectory(destination);
+                        continue;
+                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                    entry.ExtractToFile(destination, overwrite: true);
+                }
+            }
+
+            var manifestPath = Path.Combine(staging, "widget.json");
+            if (!File.Exists(manifestPath)) throw new InvalidDataException("В корне ZIP отсутствует widget.json.");
+            var manifest = JsonSerializer.Deserialize<HiWidgetManifest>(File.ReadAllText(manifestPath))
+                ?? throw new InvalidDataException("widget.json пуст или повреждён.");
+            if (!IsSafeWidgetId(manifest.Id) || string.IsNullOrWhiteSpace(manifest.Name) ||
+                string.IsNullOrWhiteSpace(manifest.EntryAssembly) ||
+                Path.GetFileName(manifest.EntryAssembly) != manifest.EntryAssembly ||
+                string.IsNullOrWhiteSpace(manifest.EntryType))
+                throw new InvalidDataException("В widget.json неверные обязательные поля.");
+            if (!File.Exists(Path.Combine(staging, manifest.EntryAssembly)))
+                throw new FileNotFoundException("DLL из EntryAssembly не найдена в ZIP.");
+
+            Directory.CreateDirectory(hiWidgetsDirectory);
+            var target = Path.Combine(hiWidgetsDirectory, manifest.Id);
+            if (Directory.Exists(target))
+            {
+                if (MessageBox.Show(this, "Виджет с таким ID уже установлен. Заменить его?", "Обновление виджета",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                CloseHiWidget();
+                foreach (var loaded in loadedHiWidgets.Where(x => x.Manifest.Id == manifest.Id).ToArray())
+                {
+                    loadedHiWidgets.Remove(loaded);
+                    try { loaded.LoadContext.Unload(); } catch { }
+                }
+                Directory.Delete(target, recursive: true);
+            }
+            Directory.Move(staging, target);
+            RefreshHiWidgets();
+            hiWidgetsStatus.Text = "Установлен виджет: " + manifest.Name;
+            WriteLog("[HI ROKID/WIDGET] Установлен пакет " + manifest.Id);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Не удалось установить виджет", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            WriteLog("[HI ROKID/WIDGET] Ошибка установки: " + ex);
+        }
+        finally
+        {
+            try { if (Directory.Exists(staging)) Directory.Delete(staging, true); } catch { }
+        }
+    }
+
+    static bool IsSafeWidgetId(string id)
+        => !string.IsNullOrWhiteSpace(id) && id.Length <= 100 &&
+           id.All(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_');
+
+    sealed class HiWidgetLoadContext : AssemblyLoadContext
+    {
+        readonly AssemblyDependencyResolver resolver;
+        public HiWidgetLoadContext(string mainAssemblyPath) : base(isCollectible: true)
+            => resolver = new AssemblyDependencyResolver(mainAssemblyPath);
+
+        protected override Assembly? Load(AssemblyName assemblyName)
+        {
+            if (assemblyName.Name == typeof(IHiRokidWidget).Assembly.GetName().Name) return null;
+            var path = resolver.ResolveAssemblyToPath(assemblyName);
+            return path != null ? LoadFromAssemblyPath(path) : null;
+        }
+
+        protected override nint LoadUnmanagedDll(string unmanagedDllName)
+        {
+            var path = resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
+            return path != null ? LoadUnmanagedDllFromPath(path) : nint.Zero;
+        }
+    }
+}
