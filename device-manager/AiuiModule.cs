@@ -42,6 +42,8 @@ internal sealed partial class MainForm
         aixInstallButton = AddAiuiButton(actions, "Установить AIX", async () => await InstallAixPackage());
         aixLaunchPageButton = AddAiuiButton(actions, "Запустить AIUI page", async () => await LaunchAixTarget("launch-page"));
         aixLaunchWidgetButton = AddAiuiButton(actions, "Запустить AIUI widget", async () => await LaunchAixTarget("launch-widget"));
+        AddAiuiButton(actions, "Включить Developer Mode", async () => await EnableAixDeveloperMode());
+        AddAiuiButton(actions, "Проверить Widget layout", async () => await InspectWidgetLayout());
         AddAiuiButton(actions, "Открыть настройки разработчика", async () => await OpenDeveloperSettings());
 
         aiuiPackagesGrid.Dock = DockStyle.Fill;
@@ -201,7 +203,8 @@ internal sealed partial class MainForm
 
     async Task<(int Code, string Output)> RunAixCommand(string[] args, string serial)
     {
-        var command = "aix " + string.Join(" ", args.Select(QuoteCmdArgument));
+        var commandArgs = args.Concat(new[] { "--serial", serial });
+        var command = "aix " + string.Join(" ", commandArgs.Select(QuoteCmdArgument));
         var psi = new ProcessStartInfo("cmd.exe")
         {
             UseShellExecute = false,
@@ -278,7 +281,7 @@ internal sealed partial class MainForm
             MessageBox.Show(this, "Сначала выберите авторизованные очки слева.");
             return;
         }
-        var target = Ask("Введите точное имя AIUI page/widget из проекта:", "");
+        var target = Ask("Введите путь к проекту или идентификатор установленного AIUI-агента:", "");
         if (string.IsNullOrWhiteSpace(target)) return;
         var result = await RunAixCommand(new[] { command, target }, device.Serial);
         aixOutput.Text = result.Output;
@@ -286,6 +289,42 @@ internal sealed partial class MainForm
             ? "Команда AIX CLI завершена. Фактический запуск должен быть подтверждён на очках."
             : "Запуск не подтверждён; смотрите вывод AIX CLI.";
         WriteLog($"[AIUI/AIX] {command} {target} exit={result.Code}; {result.Output}");
+    }
+
+
+    async Task EnableAixDeveloperMode()
+    {
+        var device = SelectedAiuiDevice();
+        if (device == null || device.State != "device")
+        {
+            MessageBox.Show(this, "Сначала выберите авторизованные очки слева.");
+            return;
+        }
+        if (MessageBox.Show(this,
+            "Включить AIUI Developer Mode на выбранных очках? Изменение Developer Mode может перезагрузить Widgets; динамические Widgets потребуется запустить повторно.",
+            "AIUI Developer Mode", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        var result = await RunAixCommand(new[] { "device", "set-dev" }, device.Serial);
+        aixOutput.Text = result.Output;
+        aiuiStatus.Text = result.Code == 0
+            ? "AIX CLI завершила команду включения Developer Mode. Проверьте состояние повторной командой «Обновить список»."
+            : "Developer Mode не подтверждён; смотрите вывод AIX CLI.";
+        WriteLog("[AIUI/AIX] aix device set-dev exit=" + result.Code + "; " + result.Output);
+    }
+
+    async Task InspectWidgetLayout()
+    {
+        var device = SelectedAiuiDevice();
+        if (device == null || device.State != "device")
+        {
+            MessageBox.Show(this, "Сначала выберите авторизованные очки слева.");
+            return;
+        }
+        var result = await RunAixCommand(new[] { "widget-layout" }, device.Serial);
+        aixOutput.Text = result.Output;
+        aiuiStatus.Text = result.Code == 0
+            ? "Получен ответ AIX CLI о раскладке Widgets."
+            : "Не удалось прочитать Widget layout; смотрите вывод AIX CLI.";
+        WriteLog("[AIUI/AIX] aix widget-layout exit=" + result.Code + "; " + result.Output);
     }
 
     async Task OpenDeveloperSettings()
