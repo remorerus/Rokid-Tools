@@ -42,8 +42,14 @@ internal sealed class MainForm : Form
     Process? logcatProcess;
     Process? scrcpyProcess;
     readonly Panel screenHost = new();
+    readonly Panel scrcpySurface = new();
+    readonly Panel scrcpyTitleBar = new();
     readonly TextBox apkPathBox = new();
     IntPtr scrcpyWindow = IntPtr.Zero;
+    Point scrcpyOffset = Point.Empty;
+    Point titleDragStart;
+    Point scrcpyDragOrigin;
+    bool titleDragging;
     const int GWL_STYLE = -16;
     const long WS_CHILD = 0x40000000L;
     const long WS_POPUP = unchecked((int)0x80000000);
@@ -115,8 +121,9 @@ internal sealed class MainForm : Form
         var previewSection = Section("Экран устройства  —  scrcpy");
         workspace.Controls.Add(previewSection, 1, 0);
         var preview = (Panel)previewSection.Tag!;
-        var previewLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Color.FromArgb(8, 8, 8) };
+        var previewLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = Color.FromArgb(8, 8, 8) };
         previewLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        previewLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         previewLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         preview.Controls.Add(previewLayout);
         var apkBar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(2, 4, 2, 2), BackColor = Color.FromArgb(24, 24, 24) };
@@ -127,10 +134,26 @@ internal sealed class MainForm : Form
         apkBar.Controls.Add(apkPathBox);
         Button(apkBar, "Обзор APK", BrowseApk);
         Button(apkBar, "Установить", async () => await InstallApk());
+        scrcpyTitleBar.Dock = DockStyle.Fill;
+        scrcpyTitleBar.BackColor = Color.FromArgb(48, 48, 48);
+        scrcpyTitleBar.Cursor = Cursors.SizeAll;
+        scrcpyTitleBar.Controls.Add(new Label { Text = "  ⠿  SCRCPY  —  перетаскивайте за эту плашку", Dock = DockStyle.Fill, ForeColor = Color.Gainsboro, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 9), BackColor = Color.Transparent });
+        scrcpyTitleBar.MouseDown += ScrcpyTitleMouseDown;
+        scrcpyTitleBar.MouseMove += ScrcpyTitleMouseMove;
+        scrcpyTitleBar.MouseUp += ScrcpyTitleMouseUp;
+        foreach (Control c in scrcpyTitleBar.Controls)
+        {
+            c.Cursor = Cursors.SizeAll;
+            c.MouseDown += ScrcpyTitleMouseDown;
+            c.MouseMove += ScrcpyTitleMouseMove;
+            c.MouseUp += ScrcpyTitleMouseUp;
+        }
+        previewLayout.Controls.Add(scrcpyTitleBar, 0, 1);
+
         screenHost.Dock = DockStyle.Fill; screenHost.BackColor = Color.Black;
         screenHost.AllowDrop = true;
         screenHost.Controls.Add(new Label { Name = "screenHint", Text = "Выберите подключённые очки слева и нажмите «Открыть экран».\\nМожно перетащить APK прямо в эту область для установки.", ForeColor = Color.Gray, AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 11) });
-        previewLayout.Controls.Add(screenHost, 0, 1);
+        previewLayout.Controls.Add(screenHost, 0, 2);
         screenHost.DragEnter += ApkDragEnter; screenHost.DragDrop += ApkDragDrop;
         apkPathBox.DragEnter += ApkDragEnter; apkPathBox.DragDrop += ApkDragDrop;
         screenHost.Resize += (_, _) => ResizeScrcpyWindow();
@@ -610,6 +633,7 @@ internal sealed class MainForm : Form
                 if (hwnd != IntPtr.Zero)
                 {
                     scrcpyWindow = hwnd;
+                    scrcpyOffset = Point.Empty;
                     SetParent(scrcpyWindow, screenHost.Handle);
                     var style = GetWindowLongPtr(scrcpyWindow, GWL_STYLE).ToInt64();
                     SetWindowLongPtr(scrcpyWindow, GWL_STYLE, new IntPtr((style & ~WS_POPUP) | WS_CHILD | WS_VISIBLE));
@@ -632,7 +656,38 @@ internal sealed class MainForm : Form
     void ResizeScrcpyWindow()
     {
         if (scrcpyWindow == IntPtr.Zero || !IsHandleCreated) return;
-        try { MoveWindow(scrcpyWindow, 0, 0, Math.Max(1, screenHost.ClientSize.Width), Math.Max(1, screenHost.ClientSize.Height), true); } catch { }
+        try
+        {
+            var width = Math.Max(1, screenHost.ClientSize.Width);
+            var height = Math.Max(1, screenHost.ClientSize.Height);
+            var x = Math.Clamp(scrcpyOffset.X, 0, Math.Max(0, width - 80));
+            var y = Math.Clamp(scrcpyOffset.Y, 0, Math.Max(0, height - 60));
+            scrcpyOffset = new Point(x, y);
+            MoveWindow(scrcpyWindow, x, y, Math.Max(80, width - x), Math.Max(60, height - y), true);
+        }
+        catch { }
+    }
+
+    void ScrcpyTitleMouseDown(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left || scrcpyWindow == IntPtr.Zero) return;
+        titleDragging = true;
+        titleDragStart = Cursor.Position;
+        scrcpyDragOrigin = scrcpyOffset;
+    }
+
+    void ScrcpyTitleMouseMove(object? sender, MouseEventArgs e)
+    {
+        if (!titleDragging || scrcpyWindow == IntPtr.Zero) return;
+        var current = Cursor.Position;
+        scrcpyOffset = new Point(scrcpyDragOrigin.X + current.X - titleDragStart.X,
+                                 scrcpyDragOrigin.Y + current.Y - titleDragStart.Y);
+        ResizeScrcpyWindow();
+    }
+
+    void ScrcpyTitleMouseUp(object? sender, MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left) titleDragging = false;
     }
 
     void StopScrcpy(bool writeStatus)
