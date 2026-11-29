@@ -6,6 +6,7 @@ on:
     paths:
       - "device-manager/**"
       - "widget-sdk/**"
+      - "assistant-bridge/**"
       - ".github/workflows/build-device-manager.yml"
 
 jobs:
@@ -35,6 +36,9 @@ jobs:
       - name: Build Windows widget SDK sample
         shell: pwsh
         run: dotnet build widget-sdk/samples/windows-clock/WindowsClockWidget.csproj -c Release
+      - name: Build Assistant Bridge MCP server
+        shell: pwsh
+        run: dotnet build assistant-bridge/RGRV101DC.AssistantBridge.csproj -c Release
       - name: Publish application
         shell: pwsh
         run: |
@@ -45,6 +49,7 @@ jobs:
           Copy-Item "$env:RUNNER_TEMP\platform-tools\platform-tools\AdbWinUsbApi.dll" publish/platform-tools/
           New-Item -ItemType Directory -Force publish/scrcpy | Out-Null
           Copy-Item "$env:SCRCPY_DIR\*" publish/scrcpy/ -Recurse -Force
+          dotnet publish assistant-bridge/RGRV101DC.AssistantBridge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/assistant-bridge
           Compress-Archive -Path publish/* -DestinationPath RGRV101DC-preview.zip -Force
       - uses: actions/upload-artifact@v4
         with:
