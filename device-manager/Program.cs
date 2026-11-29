@@ -76,7 +76,13 @@ internal sealed partial class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
-        Controls.Add(root);
+        var shellTabs = new TabControl { Dock = DockStyle.Fill, Appearance = TabAppearance.Normal };
+        var hiRokidPage = new TabPage("Hi Rokid") { BackColor = Color.FromArgb(12, 12, 12), ForeColor = Color.White };
+        var managerPage = new TabPage("RGRV101DC") { BackColor = Color.FromArgb(12, 12, 12), ForeColor = Color.White };
+        shellTabs.TabPages.Add(hiRokidPage);
+        shellTabs.TabPages.Add(managerPage);
+        managerPage.Controls.Add(root);
+        Controls.Add(shellTabs);
 
         var header = new Panel { Dock = DockStyle.Fill };
         header.Controls.Add(new Label { Text = "RGRV101DC — Rokid Control Center", Font = new Font("Segoe UI Semibold", 16), AutoSize = true, ForeColor = Color.White, Location = new Point(0, 4) });
@@ -149,6 +155,7 @@ internal sealed partial class MainForm : Form
         BuildFilesTab();
         BuildControlsTab();
         BuildDiagnosticsTab();
+        BuildHiRokidWorkspace(hiRokidPage);
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 5, 0, 0), AutoScroll = true };
         root.Controls.Add(bar, 0, 2);
