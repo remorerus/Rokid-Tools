@@ -107,7 +107,9 @@ class MainActivity : Activity() {
     private fun stopDiagnosticMonitor() {
         stopService(Intent(this, DiagnosticMonitorService::class.java))
         Toast.makeText(this, "Остановка фоновой диагностики запрошена", Toast.LENGTH_SHORT).show()
-    }\n\n    private fun openSettings(action: String) {
+    }
+
+    private fun openSettings(action: String) {
         try {
             startActivity(Intent(action))
         } catch (e: Exception) {
