@@ -22,6 +22,13 @@ Windows desktop utility for managing multiple Android ADB devices over USB and W
 - Диагностический снимок и полный пакет с bugreport, logcat, getprop, dumpsys, manifest.json и ZIP.
 - Dark interface.
 
+### AIUI / Hi Rokid Cloud diagnostics
+- Отдельная read-only диагностика облачных AIUI-ресурсов Hi Rokid: AssistServer package metadata, зарегистрированные providers/services, AIX CLI/runtime, полные и отфильтрованные AIUI Logcat.
+- Проверка известных AIUI ContentProvider authorities с сохранением SecurityException как ограничения доступа, а не признака отсутствия агента.
+- TXT/JSON/ZIP-отчёт; локальная AIX-инвентаризация не смешивается с облачным ресурсным пакетом Hi Rokid.
+- Полный пакет диагностики дополнен AssistServer/provider сведениями и AIUI-фильтром Logcat.
+- Никакого обхода signature permissions, автоматической загрузки/установки облачных ресурсов или выдумывания Agent ID/версии.
+
 ## Requirements
 - Windows 10/11 x64.
 - Wi-Fi devices and PC must be on the same network.
