@@ -1,0 +1,10 @@
+{
+  "pages": [],
+  "widgets": [
+    {
+      "path": "widgets/clock/index",
+      "family": "1x1",
+      "placement": "persistent"
+    }
+  ]
+}
