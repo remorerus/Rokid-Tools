@@ -148,7 +148,9 @@ internal sealed partial class MainForm
         var npm = await RunShellCommand("npm --version", 15000);
         aixOutput.AppendText("node --version\r\n" + node.Output + "\r\nnpm --version\r\n" + npm.Output + "\r\n");
 
-        if (node.Code != 0 || npm.Code != 0)
+        var nodeVersionText = node.Output.Trim().TrimStart('v');
+        var nodeVersionOk = Version.TryParse(nodeVersionText, out var nodeVersion) && nodeVersion.Major >= 20;
+        if (node.Code != 0 || npm.Code != 0 || !nodeVersionOk)
         {
             aiuiStatus.Text = "Не найден Node.js 20+ или npm. Сначала установите Node.js LTS, затем повторите проверку.";
             MessageBox.Show(this,
@@ -190,7 +192,7 @@ internal sealed partial class MainForm
         // npm's global command shim is usually placed in its configured prefix.
         // Add that directory to this process so this already-running desktop app can use aix.cmd.
         var prefix = await RunShellCommand("npm config get prefix", 15000);
-        var globalBin = prefix.Output.Trim().Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
+        var globalBin = prefix.Output.Trim().Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
         if (!string.IsNullOrWhiteSpace(globalBin) && Directory.Exists(globalBin))
         {
             var oldPath = Environment.GetEnvironmentVariable("PATH") ?? "";
