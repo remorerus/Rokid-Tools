@@ -23,7 +23,7 @@ Windows desktop utility for managing multiple Android ADB devices over USB and W
 - Dark interface.
 
 ### AIUI / Hi Rokid Cloud diagnostics
-- Отдельная read-only диагностика облачных AIUI-ресурсов Hi Rokid: AssistServer package metadata, зарегистрированные providers/services, AIX CLI/runtime, полные и отфильтрованные AIUI Logcat.
+- Отдельная read-only диагностика облачных AIUI-ресурсов Hi Rokid: AssistServer package metadata, копия системного APK с SHA-256 для последующего анализа, зарегистрированные providers/services, AIX CLI/runtime, полные и отфильтрованные AIUI Logcat.
 - Проверка известных AIUI ContentProvider authorities с сохранением SecurityException как ограничения доступа, а не признака отсутствия агента.
 - TXT/JSON/ZIP-отчёт; локальная AIX-инвентаризация не смешивается с облачным ресурсным пакетом Hi Rokid.
 - Полный пакет диагностики дополнен AssistServer/provider сведениями и AIUI-фильтром Logcat.
