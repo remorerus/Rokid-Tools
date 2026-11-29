@@ -6,6 +6,7 @@ namespace RGRV101DC;
 internal sealed partial class MainForm
 {
     readonly TabControl hiRokidTabs = new() { Dock = DockStyle.Fill };
+    readonly ComboBox hiDeviceSelector = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 360, BackColor = Color.FromArgb(35, 35, 35), ForeColor = Color.White };
     readonly Label hiOverviewStatus = new();
     readonly TextBox hiDeviceOutput = new();
     readonly TextBox hiAiuiOutput = new();
@@ -17,7 +18,17 @@ internal sealed partial class MainForm
     void BuildHiRokidWorkspace(TabPage host)
     {
         host.Padding = new Padding(8);
-        host.Controls.Add(hiRokidTabs);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Color.FromArgb(12, 12, 12) };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var deviceBar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Color.FromArgb(12, 12, 12), Padding = new Padding(0, 4, 0, 0) };
+        deviceBar.Controls.Add(new Label { Text = "Активные очки:", AutoSize = true, ForeColor = Color.Gainsboro, Padding = new Padding(0, 7, 0, 0) });
+        deviceBar.Controls.Add(hiDeviceSelector);
+        HiButton(deviceBar, "Обновить устройства", async () => { await RefreshDevices(); RefreshHiDeviceSelector(); });
+        layout.Controls.Add(deviceBar, 0, 0);
+        layout.Controls.Add(hiRokidTabs, 0, 1);
+        host.Controls.Add(layout);
+        RefreshHiDeviceSelector();
         AddHiPage("Обзор", BuildHiOverview());
         AddHiPage("Привязка", BuildHiPairing());
         AddHiPage("Устройство", BuildHiDevice());
@@ -27,6 +38,27 @@ internal sealed partial class MainForm
         AddHiPage("Мобильные мосты", BuildHiMobile());
         AddHiPage("Диагностика", BuildHiDiagnostics());
         hiRokidTabs.SelectedIndex = 0;
+    }
+
+    void RefreshHiDeviceSelector()
+    {
+        var previous = (hiDeviceSelector.SelectedItem as Device)?.Serial;
+        hiDeviceSelector.DataSource = null;
+        var available = devices.Where(d => d.State == "device").ToList();
+        hiDeviceSelector.DataSource = available;
+        hiDeviceSelector.DisplayMember = nameof(Device.Serial);
+        if (previous != null)
+        {
+            var index = available.FindIndex(d => d.Serial == previous);
+            if (index >= 0) hiDeviceSelector.SelectedIndex = index;
+        }
+    }
+
+    Device? SelectedHiReadyDevice(string action)
+    {
+        if (hiDeviceSelector.SelectedItem is Device d && d.State == "device") return d;
+        MessageBox.Show(this, "В разделе Hi Rokid выберите авторизованные очки в списке сверху.");
+        return null;
     }
 
     void AddHiPage(string title, Control content)
@@ -80,7 +112,7 @@ internal sealed partial class MainForm
 
     async Task RefreshHiOverview()
     {
-        var d = SelectedReadyDevice("обновления Hi Rokid");
+        var d = SelectedHiReadyDevice("обновления Hi Rokid");
         if (d == null) return;
         hiOverviewStatus.Text = "Запрашиваю состояние очков…";
         var model = await Adb("-s", d.Serial, "shell", "getprop", "ro.product.model");
@@ -132,7 +164,7 @@ internal sealed partial class MainForm
 
     async Task ReadHiDeviceState()
     {
-        var d = SelectedReadyDevice("чтения состояния Hi Rokid");
+        var d = SelectedHiReadyDevice("чтения состояния Hi Rokid");
         if (d == null) return;
         var commands = new (string Name, string[] Args)[] {
             ("Модель", new[] { "shell", "getprop", "ro.product.model" }),
@@ -156,7 +188,7 @@ internal sealed partial class MainForm
 
     async Task AppendHiDeviceCommand(params string[] args)
     {
-        var d = SelectedReadyDevice("чтения параметров устройства");
+        var d = SelectedHiReadyDevice("чтения параметров устройства");
         if (d == null) return;
         var r = await Adb(new[] { "-s", d.Serial, "shell" }.Concat(args).ToArray());
         hiDeviceOutput.Text = r.Output;
@@ -165,7 +197,7 @@ internal sealed partial class MainForm
 
     async Task OpenHiDeviceSettings(string action)
     {
-        var d = SelectedReadyDevice("открытия системных настроек");
+        var d = SelectedHiReadyDevice("открытия системных настроек");
         if (d == null) return;
         var r = await Adb("-s", d.Serial, "shell", "am", "start", "-a", action);
         WriteLog("[HI ROKID] " + action + "; exit=" + r.Code + "; " + r.Output);
@@ -190,7 +222,7 @@ internal sealed partial class MainForm
 
     async Task RefreshHiAixInventory()
     {
-        var d = SelectedReadyDevice("инвентаризации AIUI");
+        var d = SelectedHiReadyDevice("инвентаризации AIUI");
         if (d == null) return;
         hiAiuiOutput.Text = "Выполняется aix device…";
         var r = await RunAixCommand(new[] { "device" }, d.Serial);
@@ -200,7 +232,7 @@ internal sealed partial class MainForm
 
     async Task EnableHiAixDeveloperMode()
     {
-        var d = SelectedReadyDevice("включения AIUI Developer Mode");
+        var d = SelectedHiReadyDevice("включения AIUI Developer Mode");
         if (d == null) return;
         if (MessageBox.Show(this, "Включить AIUI Developer Mode? Перезапуск Widget Runtime может остановить активные Widgets.", "Hi Rokid / AIUI", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         var r = await RunAixCommand(new[] { "device", "set-dev" }, d.Serial);
@@ -210,7 +242,7 @@ internal sealed partial class MainForm
 
     async Task ReadHiWidgetLayout()
     {
-        var d = SelectedReadyDevice("чтения Widget layout");
+        var d = SelectedHiReadyDevice("чтения Widget layout");
         if (d == null) return;
         var r = await RunAixCommand(new[] { "widget-layout", "show" }, d.Serial);
         hiAiuiOutput.Text = r.Output;
@@ -233,7 +265,7 @@ internal sealed partial class MainForm
 
     async Task ScanHiMedia()
     {
-        var d = SelectedReadyDevice("поиска медиаданных");
+        var d = SelectedHiReadyDevice("поиска медиаданных");
         if (d == null) return;
         hiMediaList.Items.Clear();
         hiMediaStatus.Text = "Сканирование DCIM, Pictures и Movies…";
@@ -247,7 +279,7 @@ internal sealed partial class MainForm
 
     async Task PullHiMedia()
     {
-        var d = SelectedReadyDevice("копирования медиафайла");
+        var d = SelectedHiReadyDevice("копирования медиафайла");
         if (d == null) return;
         var remote = hiMediaList.SelectedItem?.ToString();
         if (string.IsNullOrWhiteSpace(remote)) { MessageBox.Show(this, "Сначала выберите файл в списке."); return; }
@@ -310,7 +342,7 @@ internal sealed partial class MainForm
 
     async Task CollectHiDiagnostics()
     {
-        var d = SelectedReadyDevice("сбора диагностики Hi Rokid");
+        var d = SelectedHiReadyDevice("сбора диагностики Hi Rokid");
         if (d == null) return;
         var commands = new (string Name, string[] Args)[] {
             ("getprop", new[] { "shell", "getprop" }),
