@@ -35,7 +35,7 @@ internal sealed partial class MainForm
         AddHiPage("Устройство", BuildHiDevice());
         AddHiPage("Дисплей", BuildHiDisplay());
         AddHiPage("AIUI и агенты", BuildHiAiui());
-        var widgetsPage = new TabPage("Виджеты") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White };
+        var widgetsPage = new TabPage("Windows-виджеты") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White };
         hiRokidTabs.TabPages.Add(widgetsPage);
         BuildHiWidgetsPage(widgetsPage);
         AddHiPage("Медиатека", BuildHiMedia());
