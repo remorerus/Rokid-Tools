@@ -8,4 +8,7 @@
     <AssemblyName>RGRV101DC</AssemblyName>
     <RootNamespace>RGRV101DC</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\\widget-sdk\\RGRV101DC.WidgetSdk.csproj" />
+  </ItemGroup>
 </Project>
