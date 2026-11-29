@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Runtime.InteropServices;
 
 namespace REVision.DeviceManager;
 
@@ -39,6 +40,14 @@ internal sealed class MainForm : Form
     readonly Label status = new();
     readonly string adb;
     Process? logcatProcess;
+    Process? scrcpyProcess;
+    readonly Panel screenHost = new();
+    readonly TextBox apkPathBox = new();
+    IntPtr scrcpyWindow = IntPtr.Zero;
+    const int GWL_STYLE = -16;
+    const long WS_CHILD = 0x40000000L;
+    const long WS_POPUP = unchecked((int)0x80000000);
+    const long WS_VISIBLE = 0x10000000L;
 
     public MainForm()
     {
@@ -56,30 +65,36 @@ internal sealed class MainForm : Form
         LoadSaved();
         BuildUi();
         Shown += async (_, _) => await RefreshDevices();
-        FormClosing += (_, _) => StopLogcat(false);
+        FormClosing += (_, _) => { StopLogcat(false); StopScrcpy(false); };
     }
 
     void BuildUi()
     {
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 4 };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), ColumnCount = 1, RowCount = 5 };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
         Controls.Add(root);
 
         var header = new Panel { Dock = DockStyle.Fill };
-        header.Controls.Add(new Label { Text = "RE:Vision Device Manager", Font = new Font("Segoe UI Semibold", 17), AutoSize = true, ForeColor = Color.White, Location = new Point(0, 5) });
-        header.Controls.Add(new Label { Text = "USB  •  Wi-Fi ADB  •  восстановление сопряжения", AutoSize = true, ForeColor = Color.Silver, Location = new Point(355, 17) });
+        header.Controls.Add(new Label { Text = "RE:Vision Device Manager", Font = new Font("Segoe UI Semibold", 16), AutoSize = true, ForeColor = Color.White, Location = new Point(0, 4) });
+        header.Controls.Add(new Label { Text = "Rokid  •  ADB  •  scrcpy  •  APK  •  диагностика", AutoSize = true, ForeColor = Color.Silver, Location = new Point(330, 15) });
         root.Controls.Add(header, 0, 0);
 
-        var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
-        root.Controls.Add(top, 0, 1);
+        var workspace = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 31));
+        workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 69));
+        root.Controls.Add(workspace, 0, 1);
 
-        var found = Section("Найденные устройства");
-        top.Controls.Add(found, 0, 0);
+        var left = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        left.RowStyles.Add(new RowStyle(SizeType.Percent, 64));
+        left.RowStyles.Add(new RowStyle(SizeType.Percent, 36));
+        workspace.Controls.Add(left, 0, 0);
+
+        var found = Section("Устройства");
+        left.Controls.Add(found, 0, 0);
         grid.Dock = DockStyle.Fill; grid.BackgroundColor = Color.FromArgb(18, 18, 18);
         grid.BorderStyle = BorderStyle.None; grid.GridColor = Color.FromArgb(60, 60, 60);
         grid.EnableHeadersVisualStyles = false; grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(38, 38, 38);
@@ -88,48 +103,68 @@ internal sealed class MainForm : Form
         grid.DefaultCellStyle.SelectionForeColor = Color.White; grid.RowHeadersVisible = false;
         grid.AllowUserToAddRows = false; grid.ReadOnly = true; grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        foreach (var c in new[] { "Устройство", "Состояние", "Тип", "Serial / адрес" }) grid.Columns.Add(c, c);
+        foreach (var c in new[] { "Устройство", "Сост.", "Тип" }) grid.Columns.Add(c, c);
         ((Panel)found.Tag!).Controls.Add(grid);
 
-        var savedBox = Section("Сохранённые устройства");
-        top.Controls.Add(savedBox, 1, 0);
+        var savedBox = Section("Сохранённые");
+        left.Controls.Add(savedBox, 0, 1);
         savedList.Dock = DockStyle.Fill; savedList.BackColor = Color.FromArgb(18, 18, 18);
         savedList.ForeColor = Color.White; savedList.BorderStyle = BorderStyle.None;
-        savedList.SelectedIndexChanged += (_, _) => { };
         ((Panel)savedBox.Tag!).Controls.Add(savedList);
 
-        var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
-        bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
-        bottom.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.Controls.Add(bottom, 0, 2);
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 5, 0, 0) };
-        bottom.Controls.Add(bar, 0, 0);
-        Button(bar, "Обновить поиск", async () => await RefreshDevices());
+        var previewSection = Section("Экран устройства  —  scrcpy");
+        workspace.Controls.Add(previewSection, 1, 0);
+        var preview = (Panel)previewSection.Tag!;
+        var previewLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = Color.FromArgb(8, 8, 8) };
+        previewLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        previewLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        preview.Controls.Add(previewLayout);
+        var apkBar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(2, 4, 2, 2), BackColor = Color.FromArgb(24, 24, 24) };
+        previewLayout.Controls.Add(apkBar, 0, 0);
+        apkPathBox.Width = 330; apkPathBox.Height = 28; apkPathBox.AllowDrop = true;
+        apkPathBox.BackColor = Color.FromArgb(35, 35, 35); apkPathBox.ForeColor = Color.White;
+        apkPathBox.BorderStyle = BorderStyle.FixedSingle; apkPathBox.PlaceholderText = "Путь к APK — или перетащите файл сюда";
+        apkBar.Controls.Add(apkPathBox);
+        Button(apkBar, "Обзор APK", BrowseApk);
+        Button(apkBar, "Установить", async () => await InstallApk());
+        screenHost.Dock = DockStyle.Fill; screenHost.BackColor = Color.Black;
+        screenHost.AllowDrop = true;
+        screenHost.Controls.Add(new Label { Name = "screenHint", Text = "Выберите подключённые очки слева и нажмите «Открыть экран».\\nМожно перетащить APK прямо в эту область для установки.", ForeColor = Color.Gray, AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 11) });
+        previewLayout.Controls.Add(screenHost, 0, 1);
+        screenHost.DragEnter += ApkDragEnter; screenHost.DragDrop += ApkDragDrop;
+        apkPathBox.DragEnter += ApkDragEnter; apkPathBox.DragDrop += ApkDragDrop;
+        screenHost.Resize += (_, _) => ResizeScrcpyWindow();
+
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 5, 0, 0), AutoScroll = true };
+        root.Controls.Add(bar, 0, 2);
+        Button(bar, "Обновить", async () => await RefreshDevices());
         Button(bar, "Подключить сохранённое", async () => await ConnectSaved());
         Button(bar, "Сохранить выбранное", SaveCurrent);
-        Button(bar, "Новое сопряжение / восстановить", PairNew);
-        Button(bar, "Забыть устройство", Forget);
+        Button(bar, "Новое сопряжение", PairNew);
+        Button(bar, "Забыть", Forget);
+        Button(bar, "Открыть экран", StartScrcpy);
+        Button(bar, "Закрыть экран", () => StopScrcpy(true));
         Button(bar, "Быстрые команды", ShowQuickCommands);
         Button(bar, "Запустить Logcat", StartLogcat);
         Button(bar, "Остановить Logcat", () => StopLogcat(true));
         Button(bar, "Выделить весь журнал", SelectAllLog);
-        Button(bar, "Копировать выделенное", CopySelectedLog);
-        Button(bar, "Копировать весь журнал", CopyLog);
+        Button(bar, "Копировать журнал", CopyLog);
         Button(bar, "Сохранить TXT", ExportText);
         Button(bar, "Экспорт JSON", ExportJson);
 
-        var logSection = Section("Журнал работы");
-        bottom.Controls.Add(logSection, 0, 1);
+        var logSection = Section("Консоль и журнал работы");
+        root.Controls.Add(logSection, 0, 3);
         log.Dock = DockStyle.Fill; log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical;
         log.BackColor = Color.FromArgb(5, 5, 5); log.ForeColor = Color.Gainsboro;
         log.BorderStyle = BorderStyle.None; log.Font = new Font("Consolas", 9);
         ((Panel)logSection.Tag!).Controls.Add(log);
 
         status.Dock = DockStyle.Fill; status.ForeColor = Color.Silver; status.TextAlign = ContentAlignment.MiddleLeft;
-        root.Controls.Add(status, 0, 3);
+        root.Controls.Add(status, 0, 4);
         RefreshSaved();
-        WriteLog(File.Exists(adb) ? "ADB найден: " + adb : "ADB не найден. Ожидается platform-tools рядом с программой или C:\\platform-tools.");
+        WriteLog(File.Exists(adb) ? "ADB найден: " + adb : "ADB не найден. Ожидается platform-tools рядом с программой.");
         WriteLog("Профили устройств хранятся локально в " + dataDir);
+        WriteLog("Экран scrcpy и установка APK встроены в центральную область. Для установки нужен выбранный и авторизованный ADB-девайс.");
     }
 
     Panel Section(string title)
@@ -191,7 +226,7 @@ internal sealed class MainForm : Form
         foreach (var d in devices)
         {
             var profile = saved.FirstOrDefault(x => x.Serial == d.Serial || (!string.IsNullOrEmpty(x.ConnectEndpoint) && d.Serial.Contains(x.ConnectEndpoint, StringComparison.OrdinalIgnoreCase)));
-            grid.Rows.Add(profile?.Name ?? (d.Model.Length > 0 ? d.Model : d.Product.Length > 0 ? d.Product : d.Serial), d.State, d.Transport, d.Serial);
+            grid.Rows.Add(profile?.Name ?? (d.Model.Length > 0 ? d.Model : d.Product.Length > 0 ? d.Product : d.Serial), d.State, d.Transport);
         }
         var endpoints = MdnsEndpoints(mdns.Output);
         mdnsEndpoints.Clear(); mdnsEndpoints.AddRange(endpoints);
@@ -496,6 +531,126 @@ internal sealed class MainForm : Form
             status.Text = "Logcat остановлен.";
         }
     }
+
+    void BrowseApk()
+    {
+        using var dialog = new OpenFileDialog { Filter = "Android package (*.apk)|*.apk|Все файлы (*.*)|*.*", Title = "Выбрать APK для установки" };
+        if (dialog.ShowDialog(this) == DialogResult.OK) apkPathBox.Text = dialog.FileName;
+    }
+
+    void ApkDragEnter(object? sender, DragEventArgs e)
+    {
+        e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
+    }
+
+    void ApkDragDrop(object? sender, DragEventArgs e)
+    {
+        if (e.Data?.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0) return;
+        var apk = files.FirstOrDefault(x => string.Equals(Path.GetExtension(x), ".apk", StringComparison.OrdinalIgnoreCase));
+        if (apk == null) { status.Text = "Перетащите APK-файл."; return; }
+        apkPathBox.Text = apk;
+        _ = InstallApk();
+    }
+
+    async Task InstallApk()
+    {
+        var apk = apkPathBox.Text.Trim().Trim('"');
+        if (!File.Exists(apk) || !string.Equals(Path.GetExtension(apk), ".apk", StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show(this, "Укажите существующий файл .apk.");
+            return;
+        }
+        var i = grid.CurrentRow?.Index ?? -1;
+        if (i < 0 || i >= devices.Count) { MessageBox.Show(this, "Сначала выберите устройство слева."); return; }
+        var d = devices[i];
+        if (d.State != "device") { MessageBox.Show(this, "Устройство не авторизовано или недоступно: " + d.State); return; }
+        status.Text = "Установка APK на " + d.Serial + "...";
+        WriteLog("[APK] Начата установка " + apk + " → " + d.Serial);
+        var result = await Adb("-s", d.Serial, "install", "-r", apk);
+        WriteLog("[APK] exit=" + result.Code + "; " + result.Output);
+        status.Text = result.Code == 0 && result.Output.Contains("Success", StringComparison.OrdinalIgnoreCase)
+            ? "APK установлен: " + Path.GetFileName(apk)
+            : "Установка APK не подтверждена. См. журнал.";
+    }
+
+    async void StartScrcpy()
+    {
+        if (scrcpyProcess is { HasExited: false }) { status.Text = "scrcpy уже запущен."; return; }
+        var i = grid.CurrentRow?.Index ?? -1;
+        if (i < 0 || i >= devices.Count) { MessageBox.Show(this, "Сначала выберите устройство слева."); return; }
+        var d = devices[i];
+        if (d.State != "device") { MessageBox.Show(this, "Устройство не авторизовано или недоступно: " + d.State); return; }
+        var exe = Path.Combine(AppContext.BaseDirectory, "scrcpy", "scrcpy.exe");
+        if (!File.Exists(exe))
+        {
+            MessageBox.Show(this, "Не найден scrcpy.exe. Проверьте комплектность папки scrcpy рядом с программой.");
+            WriteLog("[SCRCPY] Не найден файл: " + exe);
+            return;
+        }
+        try
+        {
+            var title = "REVisionScrcpyPreview";
+            var psi = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)!, CreateNoWindow = false };
+            psi.ArgumentList.Add("--serial"); psi.ArgumentList.Add(d.Serial);
+            psi.ArgumentList.Add("--window-title"); psi.ArgumentList.Add(title);
+            psi.ArgumentList.Add("--window-borderless");
+            psi.ArgumentList.Add("--no-audio");
+            var p = Process.Start(psi);
+            if (p == null) { WriteLog("[SCRCPY] Не удалось создать процесс."); return; }
+            scrcpyProcess = p;
+            WriteLog("[SCRCPY] Запущен для " + d.Serial + "; ожидаю окно для встраивания.");
+            status.Text = "Запуск экрана устройства...";
+            for (var n = 0; n < 40; n++)
+            {
+                await Task.Delay(250);
+                if (p.HasExited) break;
+                p.Refresh();
+                var hwnd = p.MainWindowHandle;
+                if (hwnd == IntPtr.Zero) hwnd = FindWindow(null, title);
+                if (hwnd != IntPtr.Zero)
+                {
+                    scrcpyWindow = hwnd;
+                    SetParent(scrcpyWindow, screenHost.Handle);
+                    var style = GetWindowLongPtr(scrcpyWindow, GWL_STYLE).ToInt64();
+                    SetWindowLongPtr(scrcpyWindow, GWL_STYLE, new IntPtr((style & ~WS_POPUP) | WS_CHILD | WS_VISIBLE));
+                    ResizeScrcpyWindow();
+                    foreach (Control c in screenHost.Controls) if (c.Name == "screenHint") c.Visible = false;
+                    WriteLog("[SCRCPY] Окно встроено в центральную панель.");
+                    status.Text = "Экран устройства активен: " + d.Serial;
+                    return;
+                }
+            }
+            if (p.HasExited)
+                WriteLog("[SCRCPY] Процесс завершился при запуске, exit=" + p.ExitCode + ". Проверьте журнал и поддержку зеркалирования на устройстве.");
+            else
+                WriteLog("[SCRCPY] Не удалось получить HWND окна за 10 секунд; окно scrcpy могло остаться отдельным.");
+            status.Text = "Не удалось встроить окно scrcpy. Подробности в журнале.";
+        }
+        catch (Exception ex) { WriteLog("[SCRCPY] Ошибка запуска/встраивания: " + ex); status.Text = "Ошибка scrcpy."; }
+    }
+
+    void ResizeScrcpyWindow()
+    {
+        if (scrcpyWindow == IntPtr.Zero || !IsHandleCreated) return;
+        try { MoveWindow(scrcpyWindow, 0, 0, Math.Max(1, screenHost.ClientSize.Width), Math.Max(1, screenHost.ClientSize.Height), true); } catch { }
+    }
+
+    void StopScrcpy(bool writeStatus)
+    {
+        var p = scrcpyProcess;
+        scrcpyProcess = null;
+        scrcpyWindow = IntPtr.Zero;
+        try { if (p != null && !p.HasExited) p.Kill(true); p?.Dispose(); }
+        catch (Exception ex) { if (writeStatus) WriteLog("[SCRCPY] Ошибка остановки: " + ex.Message); }
+        foreach (Control c in screenHost.Controls) if (c.Name == "screenHint") c.Visible = true;
+        if (writeStatus) { WriteLog("[SCRCPY] Остановка запрошена."); status.Text = "Экран закрыт."; }
+    }
+
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)] static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
 
     void SelectAllLog()
     {
