@@ -18,12 +18,12 @@ Hi Rokid has its own active-device selector. It uses the same discovered ADB dev
 | Device selection | Independent selector populated from live authorized ADB devices | ADB authorization is not proof of Hi Rokid cloud binding |
 | Device state | Reads model, Android build, battery, Wi-Fi, Bluetooth and power diagnostics | Only reports fields returned by Android |
 | Pairing | Official pairing instructions and Android Bluetooth settings handoff | Native Hi Rokid account binding remains in the official app |
-| AIUI / AIX | Uses the installed official AIX CLI for inventory, Developer Mode, Widget layout and local AIX install | Local AIX install is not cloud publication or cloud resource refresh |
+| AIUI / AIX | Uses the official AIX CLI for local inventory/Developer Mode/Widget layout/local install; adds read-only Hi Rokid cloud diagnostics for AssistServer, provider registration, package metadata and AIUI Logcat | Local AIX install is not cloud publication or cloud resource refresh; cloud Agent ID/version inventory still requires a documented vendor interface |
 | Local media | Lists accessible device-side media directories and pulls selected files over ADB | Not the phone app's cloud media library |
 | AI services / translation | Official Hi Rokid app handoff | No unsupported cloud endpoint is called or simulated |
-| Cloud resources | Documents the AIUI Studio publication + Hi Rokid resource-update path | No public cloud-update API has been established |
+| Cloud resources | Documents the AIUI Studio publication + Hi Rokid resource-update path; collects local traces and provider metadata after a cloud resource download | No public cloud-update or cloud-inventory API has been established; diagnostics do not trigger updates or bypass provider permissions |
 | Mobile clients | CXR-L Android/iOS integration boundary documented | Companion apps and authenticated desktop transport are not yet implemented |
-| Diagnostics | Exports a local text snapshot of ADB system state | Does not upload logs or credentials |
+| Diagnostics | Exports local TXT/JSON/ZIP snapshots including AssistServer/provider metadata and filtered AIUI/DevelopAgent Logcat | Does not upload logs or credentials; provider access denials are preserved as limitations, not interpreted as missing agents |
 
 ## SDK constraints
 
