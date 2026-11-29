@@ -39,6 +39,9 @@ jobs:
       - name: Build Assistant Bridge MCP server
         shell: pwsh
         run: dotnet build assistant-bridge/RGRV101DC.AssistantBridge.csproj -c Release
+      - name: MCP protocol smoke test
+        shell: pwsh
+        run: dotnet run --project assistant-bridge/smoke-test/RGRV101DC.AssistantBridge.SmokeTest.csproj -c Release -- assistant-bridge/bin/Release/net8.0/RGRV101DC.AssistantBridge.dll
       - name: Publish application
         shell: pwsh
         run: |
