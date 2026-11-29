@@ -379,23 +379,23 @@ internal sealed class MainForm : Form
 
 internal sealed class PairForm : Form
 {
-    readonly TextBox address = new() { Left = 15, Top = 48, Width = 500, BackColor = Color.FromArgb(35, 35, 35), ForeColor = Color.White };
-    readonly TextBox code = new() { Left = 15, Top = 112, Width = 230, BackColor = Color.FromArgb(35, 35, 35), ForeColor = Color.White };
+    readonly TextBox address = new() { Left = 15, Top = 56, Width = 500, BackColor = Color.FromArgb(35, 35, 35), ForeColor = Color.White };
+    readonly TextBox code = new() { Left = 15, Top = 120, Width = 230, BackColor = Color.FromArgb(35, 35, 35), ForeColor = Color.White };
     public string PairAddress => address.Text.Trim();
     public string PairCode => code.Text.Trim();
 
     public PairForm()
     {
-        Text = "Новое сопряжение / восстановление"; Width = 555; Height = 245;
+        Text = "Новое сопряжение / восстановление"; Width = 555; Height = 255;
         StartPosition = FormStartPosition.CenterParent; BackColor = Color.FromArgb(18, 18, 18); ForeColor = Color.White;
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
-        Controls.Add(new Label { Text = "На устройстве: Wireless debugging → Pair device with pairing code", Left = 15, Top = 12, Width = 500, Height = 28 });
-        Controls.Add(new Label { Text = "Адрес сопряжения IP:порт", Left = 15, Top = 30, Width = 500 });
+        Controls.Add(new Label { Text = "На устройстве откройте Wireless debugging → Pair device with pairing code.", Left = 15, Top = 10, Width = 500, Height = 24 });
+        Controls.Add(new Label { Text = "Адрес сопряжения IP:порт", Left = 15, Top = 36, Width = 500 });
         Controls.Add(address);
-        Controls.Add(new Label { Text = "Временный код сопряжения (не сохраняется)", Left = 15, Top = 92, Width = 500 });
+        Controls.Add(new Label { Text = "Временный код сопряжения (не сохраняется)", Left = 15, Top = 100, Width = 500 });
         Controls.Add(code);
-        var ok = new Button { Text = "Сопрячь", Left = 350, Top = 155, Width = 78, DialogResult = DialogResult.OK };
-        var cancel = new Button { Text = "Отмена", Left = 438, Top = 155, Width = 78, DialogResult = DialogResult.Cancel };
+        var ok = new Button { Text = "Сопрячь", Left = 350, Top = 165, Width = 78, DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "Отмена", Left = 438, Top = 165, Width = 78, DialogResult = DialogResult.Cancel };
         Controls.Add(ok); Controls.Add(cancel); AcceptButton = ok; CancelButton = cancel;
     }
 
