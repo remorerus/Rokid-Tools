@@ -1,7 +1,9 @@
 name: Build RE-Vision PC Bridge
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
+      - revision-device-manager-preview-2026-11-29
     paths:
       - 'windows-bridge/**'
       - '.github/workflows/build-windows-bridge.yml'
