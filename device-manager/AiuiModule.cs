@@ -281,9 +281,21 @@ internal sealed partial class MainForm
             MessageBox.Show(this, "Сначала выберите авторизованные очки слева.");
             return;
         }
-        var target = Ask("Введите путь к проекту или идентификатор установленного AIUI-агента:", "");
+        var target = Ask("Введите путь к каталогу проекта или .aix-пакету / идентификатор агента:", "");
         if (string.IsNullOrWhiteSpace(target)) return;
-        var result = await RunAixCommand(new[] { command, target }, device.Serial);
+        var args = new List<string> { command, target };
+        if (command == "launch-widget")
+        {
+            var widgetPath = Ask("Введите точный путь Widget, например widgets/order/index:", "");
+            if (string.IsNullOrWhiteSpace(widgetPath)) return;
+            args.Add(widgetPath);
+        }
+        else
+        {
+            var pagePath = Ask("Путь страницы (оставьте пустым для entry page):", "");
+            if (!string.IsNullOrWhiteSpace(pagePath)) args.Add(pagePath);
+        }
+        var result = await RunAixCommand(args.ToArray(), device.Serial);
         aixOutput.Text = result.Output;
         aiuiStatus.Text = result.Code == 0
             ? "Команда AIX CLI завершена. Фактический запуск должен быть подтверждён на очках."
