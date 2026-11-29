@@ -97,7 +97,6 @@ internal sealed partial class MainForm
             TextAlign = ContentAlignment.TopLeft
         };
         page.Controls.Add(hint);
-        hint.BringToFront();
     }
 
     Device? SelectedReadyDevice(string action)
