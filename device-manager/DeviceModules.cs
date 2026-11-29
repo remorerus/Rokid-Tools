@@ -80,6 +80,103 @@ internal sealed partial class MainForm
         page.Controls.Add(hint);
     }
 
+
+    void BuildControlsTab()
+    {
+        var page = new TabPage("Управление") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White };
+        workspaceTabs.TabPages.Add(page);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, RowCount = 3, Padding = new Padding(10), Height = 150 };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        page.Controls.Add(layout);
+        layout.Controls.Add(new Label { Text = "Быстрые действия Android (выполняются только на выбранных очках)", Dock = DockStyle.Fill, ForeColor = Color.Silver, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        var nav = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true };
+        layout.Controls.Add(nav, 0, 1);
+        Button(nav, "Home", async () => await SendKeyEvent(3, "Home"));
+        Button(nav, "Назад", async () => await SendKeyEvent(4, "Back"));
+        Button(nav, "Недавние", async () => await SendKeyEvent(187, "Recents"));
+        Button(nav, "Громче", async () => await SendKeyEvent(24, "Volume up"));
+        Button(nav, "Тише", async () => await SendKeyEvent(25, "Volume down"));
+        Button(nav, "Питание…", async () => await SendPowerKey());
+        var system = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true };
+        layout.Controls.Add(system, 0, 2);
+        Button(system, "Прочитать состояние", async () => await ReadDeviceState());
+        Button(system, "Яркость…", async () => await SetDeviceBrightness());
+        Button(system, "Открыть Wi-Fi", async () => await OpenDeviceSettings("android.settings.WIFI_SETTINGS"));
+        Button(system, "Спец. возможности", async () => await OpenDeviceSettings("android.settings.ACCESSIBILITY_SETTINGS"));
+        var hint = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = Color.Silver,
+            Padding = new Padding(12),
+            Text = "Команды навигации отправляются через ADB и не гарантируют, что прошивка обработала их. После изменения яркости приложение читает значение обратно.\r\nWi-Fi и Accessibility здесь открываются для ручной проверки: автоматическое переключение не используется без подтверждённого совместимого агента.",
+            TextAlign = ContentAlignment.TopLeft
+        };
+        page.Controls.Add(hint);
+    }
+
+    async Task SendKeyEvent(int keyCode, string label)
+    {
+        var d = SelectedReadyDevice(label);
+        if (d == null) return;
+        var r = await Adb("-s", d.Serial, "shell", "input", "keyevent", keyCode.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        WriteLog($"[CONTROL] {label} → {d.Serial}; exit={r.Code}; {r.Output}");
+        status.Text = r.Code == 0 ? $"Команда {label} отправлена; проверьте реакцию очков." : $"Команда {label} не выполнена.";
+    }
+
+    async Task SendPowerKey()
+    {
+        var d = SelectedReadyDevice("клавиши питания");
+        if (d == null) return;
+        if (MessageBox.Show(this, $"Отправить событие кнопки питания на {d.Model} ({d.Serial})? Экран может погаснуть.", "Подтверждение", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        await SendKeyEvent(26, "Power");
+    }
+
+    async Task ReadDeviceState()
+    {
+        var d = SelectedReadyDevice("чтения состояния");
+        if (d == null) return;
+        var commands = new[] { "getprop ro.product.model", "getprop ro.build.version.release", "settings get system screen_brightness", "settings get system screen_brightness_mode", "settings get global wifi_on", "settings get secure accessibility_enabled" };
+        var values = new List<string>();
+        foreach (var command in commands)
+        {
+            var r = await Adb(new[] { "-s", d.Serial, "shell" }.Concat(command.Split(' ')).ToArray());
+            values.Add($"{command} = {r.Output} (exit {r.Code})");
+        }
+        var report = string.Join(Environment.NewLine, values);
+        WriteLog("[CONTROL] Состояние устройства:\r\n" + report);
+        status.Text = "Состояние прочитано; полный результат в журнале.";
+        MessageBox.Show(this, report, "Состояние выбранных очков", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    async Task SetDeviceBrightness()
+    {
+        var d = SelectedReadyDevice("изменения яркости");
+        if (d == null) return;
+        var current = await Adb("-s", d.Serial, "shell", "settings", "get", "system", "screen_brightness");
+        var value = Ask("Яркость экрана (0–255). Текущее значение: " + current.Output, "128");
+        if (!int.TryParse(value, out var brightness) || brightness < 0 || brightness > 255)
+        {
+            MessageBox.Show(this, "Введите целое число от 0 до 255.");
+            return;
+        }
+        if (MessageBox.Show(this, $"Установить яркость {brightness}/255 на {d.Model}?", "Подтверждение яркости", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        var write = await Adb("-s", d.Serial, "shell", "settings", "put", "system", "screen_brightness", brightness.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var verify = await Adb("-s", d.Serial, "shell", "settings", "get", "system", "screen_brightness");
+        WriteLog($"[CONTROL] Яркость: writeExit={write.Code}; verify={verify.Output}; write={write.Output}");
+        status.Text = verify.Code == 0 && verify.Output.Trim() == brightness.ToString() ? "Значение яркости записано и прочитано обратно." : "Изменение яркости не подтверждено; см. журнал.";
+    }
+
+    async Task OpenDeviceSettings(string action)
+    {
+        var d = SelectedReadyDevice("открытия системных настроек");
+        if (d == null) return;
+        var r = await Adb("-s", d.Serial, "shell", "am", "start", "-a", action);
+        WriteLog($"[CONTROL] Открытие {action}: exit={r.Code}; {r.Output}");
+        status.Text = r.Code == 0 ? "Запрос открытия настроек отправлен." : "Не удалось открыть настройки.";
+    }
+
     void BuildDiagnosticsTab()
     {
         var page = new TabPage("Диагностика") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White };
