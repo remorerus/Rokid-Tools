@@ -248,6 +248,7 @@ internal sealed partial class MainForm
         sb.AppendLine();
 
         BluetoothLEDevice? device = null;
+        GattSession? session = null;
         try
         {
             device = await BluetoothLEDevice.FromBluetoothAddressAsync(selected.Address);
@@ -259,10 +260,47 @@ internal sealed partial class MainForm
             }
 
             sb.AppendLine("Resolved name: " + device.Name);
+            sb.AppendLine("Device ID: " + device.DeviceId);
+            sb.AppendLine("Bluetooth address type: " + device.BluetoothAddressType);
             sb.AppendLine("Connection status before GATT query: " + device.ConnectionStatus);
+            sb.AppendLine("Device access status: " + device.DeviceAccessInformation.CurrentStatus);
+            sb.AppendLine("Windows BLE pairing IsPaired: " + device.DeviceInformation.Pairing.IsPaired);
+            sb.AppendLine("Windows BLE pairing CanPair: " + device.DeviceInformation.Pairing.CanPair);
+
+            // Ask Windows to maintain a GATT session before uncached service discovery.
+            // This does not pair the device and does not write to any GATT characteristic.
+            session = await GattSession.FromDeviceIdAsync(device.BluetoothDeviceId);
+            sb.AppendLine("GATT session created: " + (session != null));
+            if (session != null)
+            {
+                sb.AppendLine("GATT session CanMaintainConnection: " + session.CanMaintainConnection);
+                sb.AppendLine("GATT session status before request: " + session.SessionStatus);
+                session.MaintainConnection = true;
+                for (var attempt = 0; attempt < 20 && session.SessionStatus != GattSessionStatus.Active; attempt++)
+                    await Task.Delay(250);
+                sb.AppendLine("GATT session status after up to 5s: " + session.SessionStatus);
+                sb.AppendLine("Connection status before service discovery: " + device.ConnectionStatus);
+            }
+
             var servicesResult = await device.GetGattServicesAsync(BluetoothCacheMode.Uncached);
-            sb.AppendLine("GATT status: " + servicesResult.Status);
-            sb.AppendLine("Services returned: " + servicesResult.Services.Count);
+            sb.AppendLine("GATT status (uncached): " + servicesResult.Status);
+            sb.AppendLine("Services returned (uncached): " + servicesResult.Services.Count);
+            if (servicesResult.Status != GattCommunicationStatus.Success)
+            {
+                try
+                {
+                    var cachedResult = await device.GetGattServicesAsync(BluetoothCacheMode.Cached);
+                    sb.AppendLine("GATT status (cached diagnostic only): " + cachedResult.Status);
+                    sb.AppendLine("Cached services returned: " + cachedResult.Services.Count);
+                    foreach (var cachedService in cachedResult.Services)
+                        cachedService.Dispose();
+                    sb.AppendLine("Cached data is diagnostic only and is not used to read device characteristics.");
+                }
+                catch (Exception cacheEx)
+                {
+                    sb.AppendLine("Cached GATT diagnostic error: " + cacheEx.Message);
+                }
+            }
             if (servicesResult.Status == GattCommunicationStatus.Success)
             {
                 foreach (var service in servicesResult.Services)
@@ -306,6 +344,7 @@ internal sealed partial class MainForm
             }
             sb.AppendLine();
             sb.AppendLine("Connection status after GATT query: " + device.ConnectionStatus);
+            sb.AppendLine("GATT session status at end: " + (session?.SessionStatus.ToString() ?? "(not created)"));
             sb.AppendLine("Only vendor characteristics 9300 and 9301 were read when available. No characteristic values were written; no notifications were enabled.");
             hiBleStatus.Text = servicesResult.Status == GattCommunicationStatus.Success
                 ? $"GATT-опрос завершён. Служб: {servicesResult.Services.Count}. Запись не выполнялась."
@@ -320,6 +359,11 @@ internal sealed partial class MainForm
         }
         finally
         {
+            if (session != null)
+            {
+                try { session.MaintainConnection = false; } catch { }
+                session.Dispose();
+            }
             device?.Dispose();
             hiBleOutput.Text = sb.ToString();
             hiBleGattButton.Enabled = hiBleDevices.SelectedItem is BleAdvertisementEntry;
