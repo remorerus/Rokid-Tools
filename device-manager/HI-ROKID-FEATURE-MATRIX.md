@@ -50,6 +50,68 @@ Primary sources:
 | Audio routing / gestures / touchpad actions | Release notes describe audio routing and customizable two-finger gestures | Not implemented | Need exact menu schema and supported device command path. |
 | Diagnostics | Android/ADB system diagnostics | Partial: ADB snapshot, display report, logs | Add app/service version, package/activity and transport diagnostics without collecting secrets. |
 
+## Publicly evidenced Hi Rokid menu map
+
+The public release notes and FAQ expose the following menu entries and feature surfaces. This is a source-backed menu map, not a claim that every item appears in every regional build.
+
+### Home
+- Quick controls for common glasses actions.
+- Translation.
+- Teleprompter.
+- Call Management.
+- Imaging / camera controls.
+- AI Assistant.
+- Agent Store (Rokid Glasses).
+- Navigation.
+- Recording / Meeting Minutes.
+- Subtitles and Live Streaming (availability depends on app/device/region).
+
+### Glasses settings
+- Device settings and device management.
+- Glasses display settings, including global display height.
+- Glasses app order.
+- Audio routing.
+- Customizable two-finger gestures and touchpad actions.
+- Helmet Mode.
+- Wear Detection.
+- Device name and audio recording management.
+- System / firmware update.
+
+### Translation
+- Source and target languages / translation model selection.
+- Online and downloaded offline language models.
+- DuoTalk two-way translation.
+- Audio Sources, including Podcasts on supported glasses.
+- Spoken translation / audio playback settings.
+- Translation display settings: font size, display area and display panel size.
+
+### App Services / Imaging
+- Imaging settings.
+- Interval recording with voice controls.
+- Photo preview.
+- Instant Sync.
+- Capture settings and import behavior.
+
+### Toolbox / developer surfaces
+- Local app installation for supported glasses.
+- Phone-based remote control / touchpad.
+- Text input for glasses apps.
+- Third-party app permission management.
+- AIUI Developer options and agent debugging.
+- Glass-side widgets and app management.
+
+### User Guide / Discover
+- Head-Up Display guide.
+- Touchpad gesture and swipe guides.
+- Single-tap Home behavior.
+- Playbook / tutorials and product guidance.
+
+### Account, region and service surfaces
+- Rokid account registration/sign-in and consent.
+- Region-specific service nodes and feature availability.
+- AI model selection / Vision.
+- Feedback and support ticketing.
+
 ## Current RGRV101DC implementation (verified in source)
 
 - Separate top-level Hi Rokid workspace; the existing RGRV101DC workspace remains separate.
