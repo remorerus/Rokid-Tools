@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace REVision.DeviceManager;
+namespace RGRV101DC;
 
 internal sealed partial class MainForm
 {
