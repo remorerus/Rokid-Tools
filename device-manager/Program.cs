@@ -241,9 +241,28 @@ internal sealed class MainForm : Form
             if (string.IsNullOrWhiteSpace(d.ConnectEndpoint)) { MessageBox.Show(this, "Нет сохранённого connect IP:port. Запустите повторное сопряжение."); return; }
             var r = await Adb("connect", d.ConnectEndpoint);
             WriteLog("Подключение " + d.Name + ": " + r.Output);
+            if (r.Code != 0 || r.Output.Contains("failed", StringComparison.OrdinalIgnoreCase) || r.Output.Contains("cannot", StringComparison.OrdinalIgnoreCase))
+            {
+                var scan = await Adb("mdns", "services");
+                var endpoints = MdnsEndpoints(scan.Output);
+                var replacement = ChooseEndpoint(endpoints, "Сохранённый адрес недоступен. Выберите обнаруженный connect endpoint для " + d.Name + ".");
+                if (!string.IsNullOrWhiteSpace(replacement))
+                {
+                    var retry = await Adb("connect", replacement);
+                    WriteLog("Повторное подключение: " + retry.Output);
+                    if (retry.Code == 0 && (retry.Output.Contains("connected", StringComparison.OrdinalIgnoreCase) || retry.Output.Contains("already", StringComparison.OrdinalIgnoreCase)))
+                        d.ConnectEndpoint = replacement;
+                }
+            }
         }
-        else WriteLog("USB подключается автоматически после соединения кабеля. Обновите поиск.");
+        else
+        {
+            var present = devices.Any(x => x.Serial == d.Serial && x.State == "device");
+            if (!present) WriteLog("USB-профиль не найден. Подключите кабель, подтвердите USB debugging на устройстве и обновите поиск.");
+            else WriteLog("USB-устройство уже подключено.");
+        }
         await RefreshDevices();
+        Persist();
     }
 
     void SaveCurrent()
@@ -279,9 +298,10 @@ internal sealed class MainForm : Form
             return;
         }
         var scan = await Adb("mdns", "services");
-        var endpoint = MdnsEndpoints(scan.Output).FirstOrDefault();
+        var endpoints = MdnsEndpoints(scan.Output);
+        var endpoint = ChooseEndpoint(endpoints, "Сопряжение прошло. Выберите connect endpoint (это другой порт, не pairing port).");
         if (string.IsNullOrWhiteSpace(endpoint))
-            endpoint = Ask("Сопряжение прошло. Введите connect IP:port из Wireless debugging (это другой порт):", "");
+            endpoint = Ask("Введите connect IP:port из Wireless debugging (это другой порт):", "");
         if (string.IsNullOrWhiteSpace(endpoint)) { WriteLog("Сопряжение есть, подключение отложено: connect endpoint не указан."); return; }
         var connect = await Adb("connect", endpoint);
         WriteLog("ADB connect: " + connect.Output);
@@ -295,6 +315,21 @@ internal sealed class MainForm : Form
             Persist();
         }
         status.Text = "Сопряжение завершено.";
+    }
+
+    static string ChooseEndpoint(List<string> endpoints, string caption)
+    {
+        if (endpoints.Count == 1) return endpoints[0];
+        if (endpoints.Count == 0) return "";
+        using var f = new Form { Text = "Выбор ADB endpoint", Width = 520, Height = 175, StartPosition = FormStartPosition.CenterParent, BackColor = Color.FromArgb(18, 18, 18), ForeColor = Color.White, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
+        f.Controls.Add(new Label { Text = caption, Left = 12, Top = 12, Width = 480, Height = 38, ForeColor = Color.White });
+        var combo = new ComboBox { Left = 12, Top = 55, Width = 480, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.FromArgb(35, 35, 35), ForeColor = Color.White };
+        combo.Items.AddRange(endpoints.Cast<object>().ToArray());
+        combo.SelectedIndex = 0;
+        var ok = new Button { Text = "Выбрать", Left = 330, Top = 92, Width = 75, DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "Отмена", Left = 417, Top = 92, Width = 75, DialogResult = DialogResult.Cancel };
+        f.Controls.Add(combo); f.Controls.Add(ok); f.Controls.Add(cancel); f.AcceptButton = ok; f.CancelButton = cancel;
+        return f.ShowDialog() == DialogResult.OK ? combo.SelectedItem?.ToString() ?? "" : "";
     }
 
     void Forget()
