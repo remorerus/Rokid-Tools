@@ -33,7 +33,7 @@ Select the authorized glasses in the device list and run **Обновить сп
 In RGRV101DC → AIUI-агенты, use **Диагностика облачного AIUI**. This is a separate, read-only collection and does not confuse the local AIX inventory with the resource package downloaded through Hi Rokid.
 
 The report includes:
-- AssistServer package version metadata, APK path, services and registered ContentProviders;
+- AssistServer package version metadata, APK path, a read-only APK copy with SHA-256, services and registered ContentProviders;
 - registered ActivityManager providers/services;
 - Android build identity and installed package paths;
 - read-only root queries against the two provider authorities observed on the device;
