@@ -1,0 +1,289 @@
+using System.Collections.Concurrent;
+using System.Text;
+using Windows.Devices.Bluetooth;
+using Windows.Devices.Bluetooth.Advertisement;
+using Windows.Devices.Bluetooth.GenericAttributeProfile;
+
+namespace RGRV101DC;
+
+internal sealed record BleAdvertisementEntry(
+    ulong Address,
+    string Name,
+    short Rssi,
+    string ServiceUuids,
+    string ManufacturerIds,
+    DateTime SeenUtc)
+{
+    public override string ToString()
+        => $"{(string.IsNullOrWhiteSpace(Name) ? "(без имени)" : Name)}  |  {Address:X12}  |  RSSI {Rssi} dBm";
+}
+
+internal sealed partial class MainForm
+{
+    readonly ListBox hiBleDevices = new();
+    readonly TextBox hiBleOutput = new();
+    readonly Label hiBleStatus = new();
+    readonly Button hiBleScanButton = new();
+    readonly Button hiBleGattButton = new();
+    readonly object hiBleGate = new();
+    readonly Dictionary<ulong, BleAdvertisementEntry> hiBleFound = new();
+    BluetoothLEAdvertisementWatcher? hiBleWatcher;
+    bool hiBleScanning;
+
+    Control BuildHiBleDiagnostics()
+    {
+        var p = HiPanel();
+        var title = new Label
+        {
+            Text = "Bluetooth Low Energy — поиск канала Rokid",
+            Dock = DockStyle.Top,
+            Height = 38,
+            Font = new Font("Segoe UI Semibold", 14),
+            ForeColor = Color.White
+        };
+        hiBleStatus.Text = "Готово. Сначала сложите правую дужку и трижды нажмите функциональную кнопку. Начинайте поиск, когда индикатор мигает синим.";
+        hiBleStatus.Dock = DockStyle.Top;
+        hiBleStatus.Height = 54;
+        hiBleStatus.ForeColor = Color.Gainsboro;
+
+        var bar = HiButtons();
+        hiBleScanButton.Text = "Сканировать BLE (20 секунд)";
+        StyleBleButton(hiBleScanButton);
+        hiBleScanButton.Click += async (_, _) => await ScanHiBle();
+        bar.Controls.Add(hiBleScanButton);
+
+        hiBleGattButton.Text = "Прочитать GATT выбранных очков";
+        StyleBleButton(hiBleGattButton);
+        hiBleGattButton.Enabled = false;
+        hiBleGattButton.Click += async (_, _) => await ReadHiBleGatt();
+        bar.Controls.Add(hiBleGattButton);
+
+        var split = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Vertical,
+            SplitterDistance = 390,
+            BackColor = Color.FromArgb(17, 17, 17),
+            FixedPanel = FixedPanel.Panel1
+        };
+        hiBleDevices.Dock = DockStyle.Fill;
+        hiBleDevices.BackColor = Color.FromArgb(5, 5, 5);
+        hiBleDevices.ForeColor = Color.Gainsboro;
+        hiBleDevices.Font = new Font("Consolas", 9);
+        hiBleDevices.SelectedIndexChanged += (_, _) => hiBleGattButton.Enabled = !hiBleScanning && hiBleDevices.SelectedItem is BleAdvertisementEntry;
+        split.Panel1.Controls.Add(hiBleDevices);
+
+        hiBleOutput.Dock = DockStyle.Fill;
+        hiBleOutput.Multiline = true;
+        hiBleOutput.ReadOnly = true;
+        hiBleOutput.ScrollBars = ScrollBars.Both;
+        hiBleOutput.WordWrap = false;
+        hiBleOutput.BackColor = Color.FromArgb(5, 5, 5);
+        hiBleOutput.ForeColor = Color.Gainsboro;
+        hiBleOutput.Font = new Font("Consolas", 9);
+        split.Panel2.Controls.Add(hiBleOutput);
+
+        var note = new Label
+        {
+            Text = "Только чтение. Поиск BLE не равен привязке к учётной записи Hi Rokid. Чтение GATT может кратковременно открыть BLE-соединение, но не выполняет Pair/Unpair, не меняет настройки и не отключает Bluetooth-аудио. В отчёт не записываются ключи или содержимое пользовательских данных.",
+            Dock = DockStyle.Top,
+            Height = 54,
+            ForeColor = Color.Silver
+        };
+        p.Controls.Add(split);
+        p.Controls.Add(note);
+        p.Controls.Add(hiBleStatus);
+        p.Controls.Add(bar);
+        p.Controls.Add(title);
+        return p;
+    }
+
+    static void StyleBleButton(Button button)
+    {
+        button.AutoSize = true;
+        button.Height = 32;
+        button.FlatStyle = FlatStyle.Flat;
+        button.BackColor = Color.FromArgb(38, 38, 38);
+        button.ForeColor = Color.White;
+        button.Margin = new Padding(0, 0, 7, 5);
+        button.FlatAppearance.BorderColor = Color.FromArgb(75, 75, 75);
+    }
+
+    async Task ScanHiBle()
+    {
+        if (hiBleScanning) return;
+        hiBleScanning = true;
+        hiBleScanButton.Enabled = false;
+        hiBleGattButton.Enabled = false;
+        hiBleDevices.Items.Clear();
+        hiBleOutput.Clear();
+        lock (hiBleGate) hiBleFound.Clear();
+
+        BluetoothLEAdvertisementWatcher? watcher = null;
+        try
+        {
+            watcher = new BluetoothLEAdvertisementWatcher
+            {
+                ScanningMode = BluetoothLEScanningMode.Active
+            };
+            hiBleWatcher = watcher;
+            watcher.Received += (_, args) =>
+            {
+                var advertisement = args.Advertisement;
+                var entry = new BleAdvertisementEntry(
+                    args.BluetoothAddress,
+                    advertisement.LocalName ?? string.Empty,
+                    args.RawSignalStrengthInDBm,
+                    string.Join(", ", advertisement.ServiceUuids.Select(x => x.ToString())),
+                    string.Join(", ", advertisement.ManufacturerData.Select(x => $"0x{x.CompanyId:X4}")),
+                    DateTime.UtcNow);
+
+                lock (hiBleGate)
+                {
+                    if (hiBleFound.TryGetValue(entry.Address, out var old))
+                    {
+                        if (string.IsNullOrWhiteSpace(entry.Name)) entry = entry with { Name = old.Name };
+                        if (string.IsNullOrWhiteSpace(entry.ServiceUuids)) entry = entry with { ServiceUuids = old.ServiceUuids };
+                        if (string.IsNullOrWhiteSpace(entry.ManufacturerIds)) entry = entry with { ManufacturerIds = old.ManufacturerIds };
+                    }
+                    hiBleFound[entry.Address] = entry;
+                }
+            };
+
+            watcher.Stopped += (_, args) =>
+            {
+                if (args.Error != BluetoothError.Success)
+                    WriteLog("[HI ROKID/BLE] Сканер остановлен с кодом " + args.Error);
+            };
+
+            hiBleStatus.Text = "Идёт BLE-поиск 20 секунд. Оставьте очки в режиме мигающего синего индикатора…";
+            watcher.Start();
+            WriteLog("[HI ROKID/BLE] Начат 20-секундный поиск BLE-рекламы.");
+            await Task.Delay(TimeSpan.FromSeconds(20));
+            watcher.Stop();
+
+            List<BleAdvertisementEntry> results;
+            lock (hiBleGate)
+                results = hiBleFound.Values
+                    .OrderByDescending(x => x.Name.Contains("Rokid", StringComparison.OrdinalIgnoreCase))
+                    .ThenByDescending(x => x.Rssi)
+                    .ToList();
+
+            foreach (var entry in results)
+                hiBleDevices.Items.Add(entry);
+
+            var rokidCount = results.Count(x => x.Name.Contains("Rokid", StringComparison.OrdinalIgnoreCase));
+            hiBleStatus.Text = results.Count == 0
+                ? "За 20 секунд BLE-реклама не обнаружена. Это ещё не доказывает отсутствие BLE: возможны ограничения адаптера, драйвера или режима рекламы."
+                : $"Найдено BLE-устройств: {results.Count}; с именем Rokid: {rokidCount}. Выберите подходящую запись слева и запросите GATT.";
+            hiBleOutput.Text = BuildBleAdvertisementReport(results);
+            WriteLog($"[HI ROKID/BLE] Поиск завершён. Устройств: {results.Count}; Rokid: {rokidCount}.");
+        }
+        catch (Exception ex)
+        {
+            hiBleStatus.Text = "Ошибка BLE-поиска: " + ex.Message;
+            hiBleOutput.Text = ex.ToString();
+            WriteLog("[HI ROKID/BLE] Ошибка сканирования: " + ex);
+        }
+        finally
+        {
+            try { watcher?.Stop(); } catch { }
+            watcher = null;
+            hiBleWatcher = null;
+            hiBleScanning = false;
+            hiBleScanButton.Enabled = true;
+            hiBleGattButton.Enabled = hiBleDevices.SelectedItem is BleAdvertisementEntry;
+        }
+    }
+
+    static string BuildBleAdvertisementReport(IEnumerable<BleAdvertisementEntry> entries)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("RGRV101DC / BLE ADVERTISEMENT SCAN");
+        sb.AppendLine("UTC: " + DateTime.UtcNow.ToString("O"));
+        sb.AppendLine("Mode: active, 20 seconds; read-only");
+        foreach (var item in entries)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Device: " + (string.IsNullOrWhiteSpace(item.Name) ? "(без имени)" : item.Name));
+            sb.AppendLine("Address: " + item.Address.ToString("X12"));
+            sb.AppendLine("RSSI: " + item.Rssi + " dBm");
+            sb.AppendLine("Service UUIDs: " + (item.ServiceUuids.Length == 0 ? "(не переданы в рекламе)" : item.ServiceUuids));
+            sb.AppendLine("Manufacturer IDs: " + (item.ManufacturerIds.Length == 0 ? "(не переданы в рекламе)" : item.ManufacturerIds));
+            sb.AppendLine("Last seen UTC: " + item.SeenUtc.ToString("O"));
+        }
+        return sb.ToString();
+    }
+
+    async Task ReadHiBleGatt()
+    {
+        if (hiBleDevices.SelectedItem is not BleAdvertisementEntry selected) return;
+        hiBleGattButton.Enabled = false;
+        hiBleStatus.Text = "Запрашиваю GATT-службы. Это может занять несколько секунд…";
+        var sb = new StringBuilder();
+        sb.AppendLine("RGRV101DC / BLE GATT READ-ONLY INSPECTION");
+        sb.AppendLine("UTC: " + DateTime.UtcNow.ToString("O"));
+        sb.AppendLine("Name: " + selected.Name);
+        sb.AppendLine("Address: " + selected.Address.ToString("X12"));
+        sb.AppendLine("RSSI at discovery: " + selected.Rssi + " dBm");
+        sb.AppendLine();
+
+        BluetoothLEDevice? device = null;
+        try
+        {
+            device = await BluetoothLEDevice.FromBluetoothAddressAsync(selected.Address);
+            if (device == null)
+            {
+                sb.AppendLine("Windows не смог создать BLE-объект для этого адреса.");
+                hiBleStatus.Text = "Windows не вернул BLE-устройство. Смотрите отчёт справа.";
+                return;
+            }
+
+            sb.AppendLine("Resolved name: " + device.Name);
+            sb.AppendLine("Connection status before GATT query: " + device.ConnectionStatus);
+            var servicesResult = await device.GetGattServicesAsync(BluetoothCacheMode.Uncached);
+            sb.AppendLine("GATT status: " + servicesResult.Status);
+            sb.AppendLine("Services returned: " + servicesResult.Services.Count);
+            if (servicesResult.Status == GattCommunicationStatus.Success)
+            {
+                foreach (var service in servicesResult.Services)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("SERVICE " + service.Uuid);
+                    sb.AppendLine("  Attribute handle: " + service.AttributeHandle);
+                    var charsResult = await service.GetCharacteristicsAsync(BluetoothCacheMode.Uncached);
+                    sb.AppendLine("  Characteristics status: " + charsResult.Status);
+                    sb.AppendLine("  Characteristics: " + charsResult.Characteristics.Count);
+                    if (charsResult.Status == GattCommunicationStatus.Success)
+                    {
+                        foreach (var characteristic in charsResult.Characteristics)
+                        {
+                            sb.AppendLine("    UUID: " + characteristic.Uuid);
+                            sb.AppendLine("    Properties: " + characteristic.CharacteristicProperties);
+                        }
+                    }
+                    service.Dispose();
+                }
+            }
+            sb.AppendLine();
+            sb.AppendLine("Connection status after GATT query: " + device.ConnectionStatus);
+            sb.AppendLine("No characteristic values were read or written.");
+            hiBleStatus.Text = servicesResult.Status == GattCommunicationStatus.Success
+                ? $"GATT-опрос завершён. Служб: {servicesResult.Services.Count}. Запись не выполнялась."
+                : "GATT-опрос завершился статусом " + servicesResult.Status + ".";
+            WriteLog($"[HI ROKID/BLE] GATT прочитан для {selected.Address:X12}; status={servicesResult.Status}; services={servicesResult.Services.Count}.");
+        }
+        catch (Exception ex)
+        {
+            sb.AppendLine("ERROR: " + ex);
+            hiBleStatus.Text = "Ошибка GATT: " + ex.Message;
+            WriteLog("[HI ROKID/BLE] Ошибка GATT для " + selected.Address.ToString("X12") + ": " + ex);
+        }
+        finally
+        {
+            device?.Dispose();
+            hiBleOutput.Text = sb.ToString();
+            hiBleGattButton.Enabled = hiBleDevices.SelectedItem is BleAdvertisementEntry;
+        }
+    }
+}
