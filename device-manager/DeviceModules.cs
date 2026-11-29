@@ -465,7 +465,7 @@ internal sealed partial class MainForm
                         @"AIUI|Aiui|AssistServer|assistserver|DevelopAgent|agentId|agent_id|AIX|resource.?package|cloud.?resource|sprite\.aiui",
                         System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                     .ToArray();
-                File.WriteAllLines(Path.Combine(dir, "logcat-aiui-filtered.txt"), aiuiLines, new UTF8Encoding(true));
+                File.WriteAllLines(Path.Combine(dir, "logcat-aiui-filtered.txt"), aiuiLines, new System.Text.UTF8Encoding(true));
                 entries.Add(new { command = "AIUI / AssistServer log filter", lineCount = aiuiLines.Length, file = "logcat-aiui-filtered.txt" });
             }
             WriteLog($"[DIAG] {command}: exit={r.Code}");
