@@ -77,7 +77,7 @@ The GitHub repositories named `mobile-sdk-ios-docs` and `mobile-sdk-android-docs
 
 ## Local Windows smoke test
 
-After extracting the RGRV101DC preview ZIP, open the `assistant-bridge` subfolder and run `Test-AssistantBridge.cmd`. It launches the packaged MCP server as a child process, verifies MCP handshake and tool discovery, calls the read-only `rgrv_status` tool, and reports only whether ADB was found and how many devices ADB currently sees. It does not issue commands to the glasses or expose device serials in the test summary. For the most useful result, start RGRV101DC first so its bundled ADB/platform-tools path and ADB server are available.
+After extracting the RGRV101DC preview ZIP, open the `assistant-bridge` subfolder and run `Test-AssistantBridge.cmd`. It launches the packaged MCP server as a child process, verifies MCP handshake and tool discovery, calls the read-only `rgrv_status` tool, and—if an authorized ADB device is visible—calls `glasses_snapshot` using fixed read-only queries. The summary omits device serials. It does not change glasses settings or issue control commands. For the most useful result, start RGRV101DC first so its bundled ADB/platform-tools path and ADB server are available.
 
 ## Current implementation status (2026-11-29)
 
@@ -87,7 +87,7 @@ After extracting the RGRV101DC preview ZIP, open the `assistant-bridge` subfolde
 - CI run 46297652908 passed: the Windows widget sample, MCP server build, MCP client handshake/tool discovery/status call, application publish, and artifact upload all succeeded. The MCP host is included under `publish/assistant-bridge` in the preview artifact.
 - Windows RGRV101DC UI has a "Мобильные мосты" page, but it explicitly reports that Android and iOS SDK adapters are not connected.
 - `mobile-bridge/README.md` and `mobile-bridge/PROTOCOL.md` remain architecture/protocol drafts; no companion apps or CXR-L adapters are implemented yet.
-- The MCP protocol smoke test passed in CI (three tools discovered and `rgrv_status` called). The preview now includes `Test-AssistantBridge.cmd` for the same safe handshake/status check on the user's Windows PC. No live glasses snapshot, tunnel profile, or end-to-end ChatGPT tool call has been verified.
+- The MCP protocol smoke test passed in CI (three tools discovered and `rgrv_status` called). The preview includes `Test-AssistantBridge.cmd` for a safe handshake/status check and optional read-only glasses snapshot on the user's Windows PC. No live glasses snapshot, tunnel profile, or end-to-end ChatGPT tool call has been verified.
 
 ### ChatGPT account constraint
 
