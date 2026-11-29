@@ -107,7 +107,11 @@ internal sealed class MainForm : Form
         Button(bar, "Сохранить выбранное", SaveCurrent);
         Button(bar, "Новое сопряжение / восстановить", PairNew);
         Button(bar, "Забыть устройство", Forget);
-        Button(bar, "Копировать журнал", CopyLog);
+        Button(bar, "Быстрые команды", ShowQuickCommands);
+        Button(bar, "Выделить весь журнал", SelectAllLog);
+        Button(bar, "Копировать выделенное", CopySelectedLog);
+        Button(bar, "Копировать весь журнал", CopyLog);
+        Button(bar, "Сохранить TXT", ExportText);
         Button(bar, "Экспорт JSON", ExportJson);
 
         var logSection = Section("Журнал работы");
@@ -348,10 +352,78 @@ internal sealed class MainForm : Form
         saved.RemoveAt(i); Persist(); WriteLog("Удалён локальный профиль: " + d.Name);
     }
 
+    void ShowQuickCommands()
+    {
+        var menu = new ContextMenuStrip();
+        void Add(string caption, string action) => menu.Items.Add(caption, null, async (_, _) => await RunQuickCommand(caption, action));
+        Add("Отладка по Wi-Fi (Wireless debugging)", "android.settings.WIRELESS_DEBUGGING_SETTINGS");
+        Add("Параметры разработчика", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS");
+        Add("Специальные возможности", "android.settings.ACCESSIBILITY_SETTINGS");
+        Add("Приложения", "android.settings.MANAGE_APPLICATIONS_SETTINGS");
+        Add("Wi-Fi", "android.settings.WIFI_SETTINGS");
+        Add("Bluetooth", "android.settings.BLUETOOTH_SETTINGS");
+        Add("Энергосбережение", "android.settings.BATTERY_SAVER_SETTINGS");
+        Add("Информация об устройстве", "android.settings.DEVICE_INFO_SETTINGS");
+        Add("Экран", "android.settings.DISPLAY_SETTINGS");
+        Add("Звук", "android.settings.SOUND_SETTINGS");
+        Add("Способы ввода", "android.settings.INPUT_METHOD_SETTINGS");
+        Add("Дата и время", "android.settings.DATE_SETTINGS");
+        menu.Show(Cursor.Position);
+    }
+
+    async Task RunQuickCommand(string caption, string action)
+    {
+        var i = grid.CurrentRow?.Index ?? -1;
+        if (i < 0 || i >= devices.Count)
+        {
+            MessageBox.Show(this, "Сначала выберите подключённое устройство.");
+            return;
+        }
+        var d = devices[i];
+        if (d.State != "device")
+        {
+            MessageBox.Show(this, "Устройство не авторизовано или недоступно. Текущее состояние: " + d.State);
+            return;
+        }
+        status.Text = "Открывается раздел: " + caption;
+        var r = await Adb("-s", d.Serial, "shell", "am", "start", "-a", action);
+        WriteLog($"Быстрая команда [{d.Serial}] {caption}: exit={r.Code}; {r.Output}");
+        status.Text = r.Code == 0
+            ? "Команда отправлена; проверьте, что раздел действительно открылся."
+            : "Не удалось открыть раздел: " + r.Output;
+    }
+
+    void SelectAllLog()
+    {
+        log.Focus();
+        log.SelectAll();
+        status.Text = "Журнал выделен полностью.";
+    }
+
+    void CopySelectedLog()
+    {
+        try
+        {
+            var value = log.SelectedText;
+            if (string.IsNullOrEmpty(value)) { status.Text = "Сначала выделите фрагмент журнала."; return; }
+            Clipboard.SetText(value);
+            status.Text = "Выделенный фрагмент скопирован.";
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message); }
+    }
+
     void CopyLog()
     {
         try { Clipboard.SetText(log.Text); status.Text = "Журнал скопирован."; }
         catch (Exception ex) { MessageBox.Show(this, ex.Message); }
+    }
+
+    void ExportText()
+    {
+        using var d = new SaveFileDialog { Filter = "Текстовый журнал (*.txt)|*.txt", FileName = "revision-device-manager.log.txt" };
+        if (d.ShowDialog(this) != DialogResult.OK) return;
+        File.WriteAllText(d.FileName, log.Text, new UTF8Encoding(true));
+        status.Text = "TXT сохранён.";
     }
 
     void ExportJson()
