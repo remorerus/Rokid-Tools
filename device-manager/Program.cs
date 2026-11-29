@@ -32,6 +32,7 @@ internal sealed class MainForm : Form
     readonly string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "REVision", "DeviceManager");
     readonly List<SavedDevice> saved = new();
     readonly List<Device> devices = new();
+    readonly List<string> mdnsEndpoints = new();
     readonly DataGridView grid = new();
     readonly ListBox savedList = new();
     readonly TextBox log = new();
@@ -185,6 +186,7 @@ internal sealed class MainForm : Form
             grid.Rows.Add(profile?.Name ?? (d.Model.Length > 0 ? d.Model : d.Product.Length > 0 ? d.Product : d.Serial), d.State, d.Transport, d.Serial);
         }
         var endpoints = MdnsEndpoints(mdns.Output);
+        mdnsEndpoints.Clear(); mdnsEndpoints.AddRange(endpoints);
         foreach (var endpoint in endpoints) WriteLog("Найден Wi-Fi endpoint: " + endpoint);
         WriteLog($"Поиск завершён. ADB устройств: {devices.Count}; Wi-Fi endpoints: {endpoints.Count}.");
         status.Text = $"Устройств: {devices.Count}   •   Wi-Fi endpoints: {endpoints.Count}";
@@ -241,7 +243,7 @@ internal sealed class MainForm : Form
             if (string.IsNullOrWhiteSpace(d.ConnectEndpoint)) { MessageBox.Show(this, "Нет сохранённого connect IP:port. Запустите повторное сопряжение."); return; }
             var r = await Adb("connect", d.ConnectEndpoint);
             WriteLog("Подключение " + d.Name + ": " + r.Output);
-            if (r.Code != 0 || r.Output.Contains("failed", StringComparison.OrdinalIgnoreCase) || r.Output.Contains("cannot", StringComparison.OrdinalIgnoreCase))
+            if (!r.Output.Contains("connected to", StringComparison.OrdinalIgnoreCase))
             {
                 var scan = await Adb("mdns", "services");
                 var endpoints = MdnsEndpoints(scan.Output);
@@ -274,7 +276,12 @@ internal sealed class MainForm : Form
         if (string.IsNullOrWhiteSpace(name)) return;
         var item = saved.FirstOrDefault(x => x.Serial == d.Serial) ?? new SavedDevice();
         item.Name = name.Trim(); item.Serial = d.Serial; item.Model = d.Model; item.Transport = d.Transport;
-        if (d.Transport == "Wi-Fi") item.ConnectEndpoint = Endpoint(d.Serial);
+        if (d.Transport == "Wi-Fi")
+        {
+            item.ConnectEndpoint = Endpoint(d.Serial);
+            if (string.IsNullOrWhiteSpace(item.ConnectEndpoint))
+                item.ConnectEndpoint = ChooseEndpoint(mdnsEndpoints, "Выберите connect endpoint этого Wi-Fi устройства.");
+        }
         if (!saved.Contains(item)) saved.Add(item);
         Persist(); WriteLog("Сохранён профиль: " + item.Name);
     }
