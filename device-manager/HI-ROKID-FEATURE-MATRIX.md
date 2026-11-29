@@ -125,6 +125,7 @@ The public release notes and FAQ expose the following menu entries and feature s
 - AI services: official-app handoff; no fabricated cloud controls.
 - Mobile bridges: iPhone and Android companion architecture is documented, but native CXR-L clients/adapters are not yet implemented.
 - Diagnostics: read-only ADB report.
+- BLE channel page: active BLE advertisement scan and read-only GATT service/characteristic enumeration through Windows Bluetooth APIs. It does not pair/bond, write characteristics, perform Hi Rokid account binding, or claim proprietary protocol compatibility.
 
 ## Implementation rules
 
