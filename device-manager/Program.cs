@@ -600,9 +600,23 @@ internal sealed partial class MainForm : Form
         WriteLog("[APK] Начата установка " + apk + " → " + d.Serial);
         var result = await Adb("-s", d.Serial, "install", "-r", apk);
         WriteLog("[APK] exit=" + result.Code + "; " + result.Output);
-        status.Text = result.Code == 0 && result.Output.Contains("Success", StringComparison.OrdinalIgnoreCase)
-            ? "APK установлен: " + Path.GetFileName(apk)
-            : "Установка APK не подтверждена. См. журнал.";
+        if (result.Code == 0 && result.Output.Contains("Success", StringComparison.OrdinalIgnoreCase))
+        {
+            status.Text = "APK установлен: " + Path.GetFileName(apk);
+        }
+        else if (result.Output.Contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE", StringComparison.OrdinalIgnoreCase))
+        {
+            status.Text = "Подпись APK не совпадает с установленной версией.";
+            MessageBox.Show(this,
+                "Android отклонил обновление: подпись нового APK отличается от подписи установленного приложения.\r\n\r\n" +
+                "Безопасный вариант — собрать APK с исходным ключом подписи. Удаление старой версии может стереть её данные и настройки. " +
+                "RE:Vision не будет удалять приложение автоматически.",
+                "Конфликт подписи APK", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        else
+        {
+            status.Text = "Установка APK не подтверждена. См. журнал.";
+        }
     }
 
     async void StartScrcpy()
