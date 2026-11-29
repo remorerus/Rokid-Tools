@@ -26,14 +26,15 @@ internal sealed partial class MainForm
         {
             Dock = DockStyle.Fill,
             ForeColor = Color.Gainsboro,
-            Text = "Установленные AIUI/AIX-агенты, полученные через официальную AIX CLI (aix device). Обычные Android APK сюда не записываются.",
+            Text = "Локальные AIX-агенты через aix device и отдельная read-only диагностика облачных AIUI-ресурсов Hi Rokid. Нулевой список AIX не означает отсутствие облачного агента.",
             TextAlign = ContentAlignment.MiddleLeft
         }, 0, 0);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, AutoScroll = true };
         root.Controls.Add(actions, 0, 1);
         AddAiuiButton(actions, "Проверить / установить AIX CLI", async () => await CheckAndInstallAixCli());
-        AddAiuiButton(actions, "Обновить список агентов", async () => await RunAixDevice());
+        AddAiuiButton(actions, "Обновить список AIX-агентов", async () => await RunAixDevice());
+        AddAiuiButton(actions, "Диагностика облачного AIUI", async () => await CollectCloudAiuiDiagnostics());
         AddAiuiButton(actions, "Проверить Widget layout", async () => await InspectWidgetLayout());
         AddAiuiButton(actions, "Установить AIX", async () => await InstallAixPackage());
         AddAiuiButton(actions, "Запустить AIUI page", async () => await LaunchAixTarget("launch-page"));
@@ -426,6 +427,132 @@ internal sealed partial class MainForm
         aixOutput.Text = result.Output;
         aiuiStatus.Text = result.Code == 0 ? "Получен ответ AIX CLI о раскладке Widgets." : "Не удалось прочитать Widget layout; смотрите вывод.";
         WriteLog("[AIUI/AIX] aix widget-layout show exit=" + result.Code + "; " + result.Output);
+    }
+
+
+    async Task CollectCloudAiuiDiagnostics()
+    {
+        var device = SelectedAiuiDevice();
+        if (device == null || device.State != "device")
+        {
+            aiuiStatus.Text = "Нет выбранного авторизованного ADB-устройства.";
+            return;
+        }
+
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Выберите папку для отчёта AIUI / Hi Rokid Cloud"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        var dir = Path.Combine(dialog.SelectedPath, $"RGRV101DC-AIUI-Cloud-{SafeName(device.Model)}-{stamp}");
+        Directory.CreateDirectory(dir);
+        var entries = new List<object>();
+        var output = new StringBuilder();
+        aiuiStatus.Text = "Собираю read-only сведения AIUI и облачной загрузки...";
+        aixOutput.Clear();
+
+        async Task Capture(string label, params string[] args)
+        {
+            aiuiStatus.Text = "AIUI Cloud: " + label;
+            var result = await AdbLong(90, new[] { "-s", device.Serial, "shell" }.Concat(args).ToArray());
+            var file = SafeAiuiFileName(label) + ".txt";
+            File.WriteAllText(Path.Combine(dir, file), result.Output, new UTF8Encoding(true));
+            entries.Add(new { source = "adb", label, command = "adb shell " + string.Join(" ", args), exitCode = result.Code, file });
+            output.AppendLine("===== " + label + " (exit " + result.Code + ") =====");
+            output.AppendLine(result.Output);
+            output.AppendLine();
+            WriteLog("[AIUI/CLOUD] " + label + " exit=" + result.Code);
+        }
+
+        // Device/build identity and package metadata. These commands are read-only.
+        await Capture("build_fingerprint", "getprop", "ro.build.fingerprint");
+        await Capture("android_release", "getprop", "ro.build.version.release");
+        await Capture("android_sdk", "getprop", "ro.build.version.sdk");
+        await Capture("assistserver_apk_path", "pm", "path", "com.rokid.os.sprite.assistserver");
+        await Capture("assistserver_package", "dumpsys", "package", "com.rokid.os.sprite.assistserver");
+        await Capture("assistserver_services_and_providers", "dumpsys", "package", "providers");
+        await Capture("registered_activity_providers", "dumpsys", "activity", "providers");
+        await Capture("assistserver_running_services", "dumpsys", "activity", "services", "com.rokid.os.sprite.assistserver");
+        await Capture("all_installed_package_paths", "pm", "list", "packages", "-f");
+
+        // These are the two authorities observed in the installed AssistServer package.
+        // A SecurityException is evidence of a protected provider, not evidence of no agents.
+        await Capture("aiui_packages_provider_root_query",
+            "content", "query", "--uri", "content://com.rokid.os.sprite.assistserver.aiui.packages");
+        await Capture("aiui_develop_provider_root_query",
+            "content", "query", "--uri", "content://com.rokid.aiui.develop");
+
+        // Official CLI inventory is kept separate from the Hi Rokid cloud resource package.
+        var aix = await RunAixCommand(new[] { "device" }, device.Serial);
+        File.WriteAllText(Path.Combine(dir, "aix-device-inventory.txt"), aix.Output, new UTF8Encoding(true));
+        entries.Add(new { source = "aix-cli", label = "aix device", command = "aix device --serial <serial>", exitCode = aix.Code, file = "aix-device-inventory.txt" });
+        output.AppendLine("===== AIX device (exit " + aix.Code + ") =====");
+        output.AppendLine(aix.Output);
+        output.AppendLine();
+
+        var aixVersion = await RunShellCommand("aix --version", 20000);
+        File.WriteAllText(Path.Combine(dir, "aix-cli-version.txt"), aixVersion.Output, new UTF8Encoding(true));
+        entries.Add(new { source = "windows", label = "aix --version", exitCode = aixVersion.Code, file = "aix-cli-version.txt" });
+
+        var runtime = await RunShellCommand("aix runtime current", 30000);
+        File.WriteAllText(Path.Combine(dir, "aix-runtime-current.txt"), runtime.Output, new UTF8Encoding(true));
+        entries.Add(new { source = "windows", label = "aix runtime current", exitCode = runtime.Code, file = "aix-runtime-current.txt" });
+
+        // Preserve the complete logcat and a focused AIUI/AssistServer extract.
+        var logcat = await AdbLong(120, "-s", device.Serial, "logcat", "-d", "-v", "threadtime");
+        var logcatFile = "logcat-full.txt";
+        File.WriteAllText(Path.Combine(dir, logcatFile), logcat.Output, new UTF8Encoding(true));
+        var aiuiLines = logcat.Output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
+            .Where(line => Regex.IsMatch(line,
+                @"AIUI|Aiui|AssistServer|assistserver|DevelopAgent|agentId|agent_id|AIX|resource.?package|cloud.?resource|sprite\.aiui",
+                RegexOptions.IgnoreCase))
+            .ToArray();
+        File.WriteAllLines(Path.Combine(dir, "logcat-aiui-filtered.txt"), aiuiLines, new UTF8Encoding(true));
+        entries.Add(new { source = "adb", label = "logcat -d -v threadtime", exitCode = logcat.Code, file = logcatFile });
+        entries.Add(new { source = "local-filter", label = "AIUI / AssistServer log lines", lineCount = aiuiLines.Length, file = "logcat-aiui-filtered.txt" });
+
+        var notes = new[]
+        {
+            "AIX device показывает инвентарь, который сообщает официальный AIX CLI; он не доказывает отсутствие облачно загруженного ресурса Hi Rokid.",
+            "Версия AssistServer — версия системного APK, а не версия облачного AIUI-агента.",
+            "Если content query возвращает SecurityException / Permission Denial, это означает, что provider защищён; это не означает, что список агентов пуст.",
+            "Номер версии и Agent ID облачного агента считаются установленными только при наличии явного значения в выводе/журнале. Название пакета AssistServer не подменяет эти данные.",
+            "Сбор read-only. Не выполняются установка, удаление, обновление ресурсов, изменение Developer Mode или обход signature permissions."
+        };
+        File.WriteAllLines(Path.Combine(dir, "README-RU.txt"), notes, new UTF8Encoding(true));
+        File.WriteAllText(Path.Combine(dir, "manifest.json"),
+            System.Text.Json.JsonSerializer.Serialize(new
+            {
+                createdUtc = DateTime.UtcNow,
+                device,
+                purpose = "Read-only AIUI / Hi Rokid cloud resource diagnostics",
+                entries,
+                aiuiLogLines = aiuiLines.Length,
+                interpretation = notes
+            }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }),
+            new UTF8Encoding(true));
+
+        var zip = dir + ".zip";
+        try { System.IO.Compression.ZipFile.CreateFromDirectory(dir, zip); }
+        catch (Exception ex) { WriteLog("[AIUI/CLOUD] ZIP error: " + ex.Message); }
+
+        aixOutput.Text = output.ToString() +
+            "===== AIUI-filtered logcat =====\r\n" +
+            string.Join(Environment.NewLine, aiuiLines.TakeLast(500));
+        aiuiStatus.Text = "Диагностика облачного AIUI собрана. Строк журнала AIUI: " + aiuiLines.Length +
+            ". Отчёт сохранён: " + dir;
+        WriteLog("[AIUI/CLOUD] Report completed: " + dir + "; AIUI log lines=" + aiuiLines.Length);
+        MessageBox.Show(this,
+            $"Сбор завершён.\r\nПапка: {dir}\r\nАрхив: {(File.Exists(zip) ? zip : "не создан")}\r\n\r\nЕсли провайдер отказал в чтении, это будет явно отмечено как ограничение доступа, а не как отсутствие агента.",
+            "RGRV101DC — AIUI Cloud diagnostics", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    static string SafeAiuiFileName(string value)
+    {
+        var safe = Regex.Replace(value, @"[^A-Za-z0-9._-]+", "_");
+        return string.IsNullOrWhiteSpace(safe) ? "aiui-diagnostic" : safe;
     }
 
     async Task OpenDeveloperSettings()
