@@ -234,7 +234,10 @@ internal sealed partial class MainForm : Form
             if (parts.Length < 2 || parts[0].StartsWith("*")) continue;
             string Attr(string key) => parts.FirstOrDefault(x => x.StartsWith(key + ":", StringComparison.Ordinal))?.Substring(key.Length + 1) ?? "";
             var serial = parts[0];
-            var transport = serial.StartsWith("adb-", StringComparison.OrdinalIgnoreCase) || serial.Contains("_adb-tls-connect", StringComparison.OrdinalIgnoreCase) ? "Wi-Fi" : "USB";
+            var isNetworkAdb = serial.StartsWith("adb-", StringComparison.OrdinalIgnoreCase) || serial.Contains("_adb-tls-connect", StringComparison.OrdinalIgnoreCase) || serial.Contains(":", StringComparison.Ordinal);
+            // Classic wireless ADB uses host:port (for example 192.168.1.20:5555).
+            // Do not label it USB merely because it lacks the newer adb- serial prefix.
+            var transport = isNetworkAdb ? "Wi-Fi / TCP-IP" : "USB";
             devices.Add(new Device(serial, parts[1], Attr("model"), Attr("product"), transport));
         }
         grid.Rows.Clear();
