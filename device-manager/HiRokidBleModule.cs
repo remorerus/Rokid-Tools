@@ -292,9 +292,32 @@ internal sealed partial class MainForm
                     var cachedResult = await device.GetGattServicesAsync(BluetoothCacheMode.Cached);
                     sb.AppendLine("GATT status (cached diagnostic only): " + cachedResult.Status);
                     sb.AppendLine("Cached services returned: " + cachedResult.Services.Count);
+                    var cachedHasRokidService = false;
                     foreach (var cachedService in cachedResult.Services)
+                    {
+                        sb.AppendLine();
+                        sb.AppendLine("CACHED SERVICE " + cachedService.Uuid);
+                        if (cachedService.Uuid == Guid.Parse("00009100-0000-1000-8000-00805f9b34fb"))
+                            cachedHasRokidService = true;
+                        try
+                        {
+                            var cachedChars = await cachedService.GetCharacteristicsAsync(BluetoothCacheMode.Cached);
+                            sb.AppendLine("  Cached characteristics status: " + cachedChars.Status);
+                            sb.AppendLine("  Cached characteristics: " + cachedChars.Characteristics.Count);
+                            foreach (var cachedChar in cachedChars.Characteristics)
+                            {
+                                sb.AppendLine("    UUID: " + cachedChar.Uuid);
+                                sb.AppendLine("    Properties: " + cachedChar.CharacteristicProperties);
+                            }
+                        }
+                        catch (Exception cachedCharEx)
+                        {
+                            sb.AppendLine("  Cached characteristics error: " + cachedCharEx.Message);
+                        }
                         cachedService.Dispose();
-                    sb.AppendLine("Cached data is diagnostic only and is not used to read device characteristics.");
+                    }
+                    sb.AppendLine("Cached Rokid vendor service 9100 present: " + cachedHasRokidService);
+                    sb.AppendLine("Cached data is diagnostic only. No cached characteristic values are read or written.");
                 }
                 catch (Exception cacheEx)
                 {
