@@ -1,0 +1,354 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace RGRV101DC;
+
+internal sealed partial class MainForm
+{
+    readonly TabControl hiRokidTabs = new() { Dock = DockStyle.Fill };
+    readonly Label hiOverviewStatus = new();
+    readonly TextBox hiDeviceOutput = new();
+    readonly TextBox hiAiuiOutput = new();
+    readonly ListBox hiMediaList = new();
+    readonly Label hiMediaStatus = new();
+    readonly TextBox hiDiagnosticsOutput = new();
+    readonly Label hiMobileStatus = new();
+
+    void BuildHiRokidWorkspace(TabPage host)
+    {
+        host.Padding = new Padding(8);
+        host.Controls.Add(hiRokidTabs);
+        AddHiPage("Обзор", BuildHiOverview());
+        AddHiPage("Привязка", BuildHiPairing());
+        AddHiPage("Устройство", BuildHiDevice());
+        AddHiPage("AIUI и агенты", BuildHiAiui());
+        AddHiPage("Медиатека", BuildHiMedia());
+        AddHiPage("Ресурсы Hi Rokid", BuildHiResources());
+        AddHiPage("Мобильные мосты", BuildHiMobile());
+        AddHiPage("Диагностика", BuildHiDiagnostics());
+        hiRokidTabs.SelectedIndex = 0;
+    }
+
+    void AddHiPage(string title, Control content)
+    {
+        var page = new TabPage(title) { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White, Padding = new Padding(10) };
+        content.Dock = DockStyle.Fill;
+        page.Controls.Add(content);
+        hiRokidTabs.TabPages.Add(page);
+    }
+
+    Panel HiPanel()
+        => new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 17, 17), Padding = new Padding(12), AutoScroll = true };
+
+    Label HiLabel(string value, int height = 34)
+        => new() { Text = value, Dock = DockStyle.Top, Height = height, ForeColor = Color.Gainsboro, AutoSize = false };
+
+    TextBox HiOutput()
+        => new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both,
+            WordWrap = false, BackColor = Color.FromArgb(5, 5, 5), ForeColor = Color.Gainsboro,
+            BorderStyle = BorderStyle.FixedSingle, Font = new Font("Consolas", 9) };
+
+    FlowLayoutPanel HiButtons()
+        => new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, BackColor = Color.FromArgb(17, 17, 17), Padding = new Padding(0, 4, 0, 8) };
+
+    void HiButton(FlowLayoutPanel bar, string caption, Action action)
+    {
+        var b = new Button { Text = caption, AutoSize = true, Height = 32, FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(38, 38, 38), ForeColor = Color.White, Margin = new Padding(0, 0, 7, 5) };
+        b.FlatAppearance.BorderColor = Color.FromArgb(75, 75, 75);
+        b.Click += (_, _) => action();
+        bar.Controls.Add(b);
+    }
+
+    Control BuildHiOverview()
+    {
+        var p = HiPanel();
+        var heading = new Label { Text = "Hi Rokid — интеграция с очками", Dock = DockStyle.Top, Height = 42,
+            Font = new Font("Segoe UI Semibold", 16), ForeColor = Color.White };
+        hiOverviewStatus.Dock = DockStyle.Top;
+        hiOverviewStatus.Height = 90;
+        hiOverviewStatus.ForeColor = Color.Gainsboro;
+        hiOverviewStatus.Text = "Состояние ещё не запрошено. Выберите авторизованные очки в разделе RGRV101DC и нажмите «Обновить состояние».";
+        var bar = HiButtons();
+        HiButton(bar, "Обновить состояние", async () => await RefreshHiOverview());
+        HiButton(bar, "Открыть Bluetooth на очках", async () => await OpenHiDeviceSettings("android.settings.BLUETOOTH_SETTINGS"));
+        HiButton(bar, "Открыть Wi-Fi на очках", async () => await OpenHiDeviceSettings("android.settings.WIFI_SETTINGS"));
+        var note = HiLabel("В этом разделе собраны функции Hi Rokid. Существующая вкладка RGRV101DC сохранена отдельно. Статусы показывают только фактически полученные ответы ADB/CLI; облачные и мобильные функции не подменяются фиктивными состояниями.", 90);
+        p.Controls.Add(note); p.Controls.Add(hiOverviewStatus); p.Controls.Add(bar); p.Controls.Add(heading);
+        return p;
+    }
+
+    async Task RefreshHiOverview()
+    {
+        var d = SelectedReadyDevice("обновления Hi Rokid");
+        if (d == null) return;
+        hiOverviewStatus.Text = "Запрашиваю состояние очков…";
+        var model = await Adb("-s", d.Serial, "shell", "getprop", "ro.product.model");
+        var battery = await Adb("-s", d.Serial, "shell", "dumpsys", "battery");
+        var wifi = await Adb("-s", d.Serial, "shell", "dumpsys", "wifi");
+        var bt = await Adb("-s", d.Serial, "shell", "settings", "get", "global", "bluetooth_on");
+        var batteryLevel = System.Text.RegularExpressions.Regex.Match(battery.Output, @"level:\s*(\d+)").Groups[1].Value;
+        var wifiState = System.Text.RegularExpressions.Regex.Match(wifi.Output, @"Wi-Fi is (enabled|disabled)", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Groups[1].Value;
+        hiOverviewStatus.Text = $"ADB: {d.State}   •   Serial: {d.Serial}\r\nМодель: {(string.IsNullOrWhiteSpace(model.Output) ? d.Model : model.Output)}\r\nБатарея: {(batteryLevel.Length > 0 ? batteryLevel + "%" : "не сообщена")}   •   Bluetooth setting: {bt.Output}\r\nWi-Fi: {(wifiState.Length > 0 ? wifiState : "состояние не распознано из dumpsys")}\r\nЭто состояние Android/ADB, не статус облачной учётной записи Hi Rokid.";
+        WriteLog("[HI ROKID] Обновлён статус устройства " + d.Serial);
+    }
+
+    Control BuildHiPairing()
+    {
+        var p = HiPanel();
+        var title = new Label { Text = "Привязка и восстановление соединения", Dock = DockStyle.Top, Height = 38,
+            Font = new Font("Segoe UI Semibold", 14), ForeColor = Color.White };
+        var body = HiLabel(
+            "Официальная привязка Hi Rokid отличается от простого Bluetooth-сопряжения Android. Не удаляйте существующую привязку и не выполняйте сброс ради диагностики.\r\n\r\n" +
+            "1. Откройте Hi Rokid / Rokid AI на телефоне и войдите в свою учётную запись.\r\n" +
+            "2. Переведите очки в режим сопряжения по инструкции для вашей модели: сложите правую дужку и трижды нажмите функциональную кнопку; дождитесь синего индикатора.\r\n" +
+            "3. Выберите очки именно внутри приложения Hi Rokid и завершите процедуру там.\r\n" +
+            "4. После привязки проверьте управление, камеру и медиатеку в официальном приложении.\r\n\r\n" +
+            "Windows может проверить ADB-доступ, но публичный ADB не подтверждает привязку к облачной учётной записи. Неизвестный статус так и остаётся неизвестным.", 240);
+        var bar = HiButtons();
+        HiButton(bar, "Bluetooth-настройки очков", async () => await OpenHiDeviceSettings("android.settings.BLUETOOTH_SETTINGS"));
+        HiButton(bar, "Обновить ADB-устройства", async () => await RefreshDevices());
+        HiButton(bar, "Открыть официальную инструкцию", () => OpenHiUrl("https://global.rokid.com/blogs/academy-glasses/2-4-connect-to-your-devices"));
+        p.Controls.Add(body); p.Controls.Add(bar); p.Controls.Add(title);
+        return p;
+    }
+
+    Control BuildHiDevice()
+    {
+        var p = HiPanel();
+        var bar = HiButtons();
+        HiButton(bar, "Считать состояние", async () => await ReadHiDeviceState());
+        HiButton(bar, "Wi-Fi", async () => await OpenHiDeviceSettings("android.settings.WIFI_SETTINGS"));
+        HiButton(bar, "Bluetooth", async () => await OpenHiDeviceSettings("android.settings.BLUETOOTH_SETTINGS"));
+        HiButton(bar, "Батарея", async () => await AppendHiDeviceCommand("dumpsys", "battery"));
+        HiButton(bar, "Свойства Android", async () => await AppendHiDeviceCommand("getprop"));
+        hiDeviceOutput.Dock = DockStyle.Fill;
+        hiDeviceOutput.Multiline = true; hiDeviceOutput.ReadOnly = true; hiDeviceOutput.ScrollBars = ScrollBars.Both;
+        hiDeviceOutput.WordWrap = false; hiDeviceOutput.BackColor = Color.FromArgb(5, 5, 5);
+        hiDeviceOutput.ForeColor = Color.Gainsboro; hiDeviceOutput.Font = new Font("Consolas", 9);
+        p.Controls.Add(hiDeviceOutput); p.Controls.Add(bar);
+        return p;
+    }
+
+    async Task ReadHiDeviceState()
+    {
+        var d = SelectedReadyDevice("чтения состояния Hi Rokid");
+        if (d == null) return;
+        var commands = new (string Name, string[] Args)[] {
+            ("Модель", new[] { "shell", "getprop", "ro.product.model" }),
+            ("Версия Android", new[] { "shell", "getprop", "ro.build.version.release" }),
+            ("Сборка", new[] { "shell", "getprop", "ro.build.fingerprint" }),
+            ("Батарея", new[] { "shell", "dumpsys", "battery" }),
+            ("Wi-Fi", new[] { "shell", "dumpsys", "wifi" }),
+            ("Bluetooth", new[] { "shell", "dumpsys", "bluetooth_manager" }),
+            ("Питание/сон", new[] { "shell", "dumpsys", "power" })
+        };
+        var sb = new StringBuilder();
+        foreach (var item in commands)
+        {
+            var r = await Adb(new[] { "-s", d.Serial }.Concat(item.Args).ToArray());
+            sb.AppendLine("===== " + item.Name + " (exit " + r.Code + ") =====");
+            sb.AppendLine(r.Output); sb.AppendLine();
+        }
+        hiDeviceOutput.Text = sb.ToString();
+        WriteLog("[HI ROKID] Состояние устройства считано: " + d.Serial);
+    }
+
+    async Task AppendHiDeviceCommand(params string[] args)
+    {
+        var d = SelectedReadyDevice("чтения параметров устройства");
+        if (d == null) return;
+        var r = await Adb(new[] { "-s", d.Serial, "shell" }.Concat(args).ToArray());
+        hiDeviceOutput.Text = r.Output;
+        WriteLog("[HI ROKID] " + string.Join(" ", args) + "; exit=" + r.Code);
+    }
+
+    async Task OpenHiDeviceSettings(string action)
+    {
+        var d = SelectedReadyDevice("открытия системных настроек");
+        if (d == null) return;
+        var r = await Adb("-s", d.Serial, "shell", "am", "start", "-a", action);
+        WriteLog("[HI ROKID] " + action + "; exit=" + r.Code + "; " + r.Output);
+    }
+
+    Control BuildHiAiui()
+    {
+        var p = HiPanel();
+        var note = HiLabel("Инвентаризация ниже использует официальную AIX CLI на выбранных очках. Она показывает установленные AIX-пакеты и состояние Widget Runtime; это не полный список встроенных системных AI-агентов Hi Rokid.", 62);
+        var bar = HiButtons();
+        HiButton(bar, "Обновить инвентаризацию", async () => await RefreshHiAixInventory());
+        HiButton(bar, "Включить Developer Mode", async () => await EnableHiAixDeveloperMode());
+        HiButton(bar, "Widget layout", async () => await ReadHiWidgetLayout());
+        HiButton(bar, "Установить локальный .aix", async () => await InstallAixPackage());
+        hiAiuiOutput.Dock = DockStyle.Fill; hiAiuiOutput.Multiline = true; hiAiuiOutput.ReadOnly = true;
+        hiAiuiOutput.ScrollBars = ScrollBars.Both; hiAiuiOutput.WordWrap = false;
+        hiAiuiOutput.BackColor = Color.FromArgb(5, 5, 5); hiAiuiOutput.ForeColor = Color.Gainsboro;
+        hiAiuiOutput.Font = new Font("Consolas", 9);
+        p.Controls.Add(hiAiuiOutput); p.Controls.Add(bar); p.Controls.Add(note);
+        return p;
+    }
+
+    async Task RefreshHiAixInventory()
+    {
+        var d = SelectedReadyDevice("инвентаризации AIUI");
+        if (d == null) return;
+        hiAiuiOutput.Text = "Выполняется aix device…";
+        var r = await RunAixCommand(new[] { "device" }, d.Serial);
+        hiAiuiOutput.Text = r.Output;
+        WriteLog("[HI ROKID/AIUI] aix device exit=" + r.Code + "; " + r.Output);
+    }
+
+    async Task EnableHiAixDeveloperMode()
+    {
+        var d = SelectedReadyDevice("включения AIUI Developer Mode");
+        if (d == null) return;
+        if (MessageBox.Show(this, "Включить AIUI Developer Mode? Перезапуск Widget Runtime может остановить активные Widgets.", "Hi Rokid / AIUI", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        var r = await RunAixCommand(new[] { "device", "set-dev" }, d.Serial);
+        hiAiuiOutput.Text = r.Output;
+        WriteLog("[HI ROKID/AIUI] set-dev exit=" + r.Code + "; " + r.Output);
+    }
+
+    async Task ReadHiWidgetLayout()
+    {
+        var d = SelectedReadyDevice("чтения Widget layout");
+        if (d == null) return;
+        var r = await RunAixCommand(new[] { "widget-layout", "show" }, d.Serial);
+        hiAiuiOutput.Text = r.Output;
+        WriteLog("[HI ROKID/AIUI] widget-layout show exit=" + r.Code + "; " + r.Output);
+    }
+
+    Control BuildHiMedia()
+    {
+        var p = HiPanel();
+        hiMediaStatus.Dock = DockStyle.Top; hiMediaStatus.Height = 38;
+        hiMediaStatus.ForeColor = Color.Gainsboro; hiMediaStatus.Text = "Файлы ищутся непосредственно в доступных каталогах очков. Облачная медиатека телефона здесь не подменяется.";
+        hiMediaList.Dock = DockStyle.Fill; hiMediaList.BackColor = Color.FromArgb(5, 5, 5);
+        hiMediaList.ForeColor = Color.Gainsboro; hiMediaList.BorderStyle = BorderStyle.FixedSingle;
+        var bar = HiButtons();
+        HiButton(bar, "Найти фото и видео на очках", async () => await ScanHiMedia());
+        HiButton(bar, "Забрать выбранный файл", async () => await PullHiMedia());
+        p.Controls.Add(hiMediaList); p.Controls.Add(bar); p.Controls.Add(hiMediaStatus);
+        return p;
+    }
+
+    async Task ScanHiMedia()
+    {
+        var d = SelectedReadyDevice("поиска медиаданных");
+        if (d == null) return;
+        hiMediaList.Items.Clear();
+        hiMediaStatus.Text = "Сканирование DCIM, Pictures и Movies…";
+        var r = await Adb("-s", d.Serial, "shell", "sh", "-c",
+            "for d in /sdcard/DCIM /sdcard/Pictures /sdcard/Movies /sdcard/Recordings; do [ -d \"$d\" ] && find \"$d\" -type f 2>/dev/null; done");
+        foreach (var line in r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            if (line.Trim().Length > 0) hiMediaList.Items.Add(line.Trim());
+        hiMediaStatus.Text = $"Найдено файлов: {hiMediaList.Items.Count}. Exit: {r.Code}. Доступ зависит от прав и структуры каталогов прошивки.";
+        WriteLog("[HI ROKID/MEDIA] scan exit=" + r.Code + "; files=" + hiMediaList.Items.Count);
+    }
+
+    async Task PullHiMedia()
+    {
+        var d = SelectedReadyDevice("копирования медиафайла");
+        if (d == null) return;
+        var remote = hiMediaList.SelectedItem?.ToString();
+        if (string.IsNullOrWhiteSpace(remote)) { MessageBox.Show(this, "Сначала выберите файл в списке."); return; }
+        using var dialog = new SaveFileDialog { FileName = Path.GetFileName(remote), Title = "Сохранить файл с очков" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        var r = await Adb("-s", d.Serial, "pull", remote, dialog.FileName);
+        hiMediaStatus.Text = r.Code == 0 ? "Файл скопирован: " + dialog.FileName : "Копирование не подтверждено: " + r.Output;
+        WriteLog("[HI ROKID/MEDIA] pull " + remote + " exit=" + r.Code + "; " + r.Output);
+    }
+
+    Control BuildHiResources()
+    {
+        var p = HiPanel();
+        var title = new Label { Text = "Обновление облачных ресурсов Hi Rokid", Dock = DockStyle.Top, Height = 38,
+            Font = new Font("Segoe UI Semibold", 14), ForeColor = Color.White };
+        var body = HiLabel(
+            "Важно: локальная команда aix install не публикует пакет в облако и не запускает обновление ресурсов очков.\r\n\r\n" +
+            "Подтверждённый рабочий маршрут: собрать и проверить пакет в AIUI Studio → опубликовать/синхронизировать его в облаке → открыть Hi Rokid на телефоне → Настройки очков → Developer/раздел ресурсов → Update glasses resource package. Названия пунктов могут отличаться по версии приложения.\r\n\r\n" +
+            "Прямой вызов закрытого облачного API из Windows не реализован: публичный CXR-L SDK не подтверждает такой метод. Эта панель не будет выдавать локальную установку за облачное обновление.", 190);
+        var bar = HiButtons();
+        HiButton(bar, "Открыть документацию AIX CLI", () => OpenHiUrl("https://open.rokid.com/aiui/tools/cli?lang=en-US&version=latest"));
+        HiButton(bar, "Открыть документацию Rokid SDK", () => OpenHiUrl("https://developerdoc.rokid.com/sdk?lang=en"));
+        HiButton(bar, "Проверить локальный AIX инвентарь", async () => { await RefreshHiAixInventory(); hiRokidTabs.SelectedTab = hiRokidTabs.TabPages["AIUI и агенты"]; });
+        p.Controls.Add(body); p.Controls.Add(bar); p.Controls.Add(title);
+        return p;
+    }
+
+    Control BuildHiMobile()
+    {
+        var p = HiPanel();
+        var title = new Label { Text = "Мобильные клиенты и CXR-L", Dock = DockStyle.Top, Height = 38,
+            Font = new Font("Segoe UI Semibold", 14), ForeColor = Color.White };
+        hiMobileStatus.Dock = DockStyle.Top; hiMobileStatus.Height = 115;
+        hiMobileStatus.ForeColor = Color.Gainsboro;
+        hiMobileStatus.Text =
+            "Android-планшет: companion bridge SDK-адаптер не подключён.\r\n" +
+            "iPhone: companion bridge SDK-адаптер не подключён.\r\n\r\n" +
+            "Оба клиента предусмотрены отдельными равноправными участниками. Для реальной интеграции нужны точные CXR-L API/артефакты соответствующих SDK; iOS-сборка и подпись требуют macOS/Xcode. Нельзя безопасно выдумывать API или считать произвольный TCP-клиент подключённым к Hi Rokid.";
+        var bar = HiButtons();
+        HiButton(bar, "Android CXR-L документация", () => OpenHiUrl("https://github.com/rokid/mobile-sdk-android-docs"));
+        HiButton(bar, "iOS CXR-L документация", () => OpenHiUrl("https://github.com/rokid/mobile-sdk-ios-docs"));
+        HiButton(bar, "Обзор SDK", () => OpenHiUrl("https://developerdoc.rokid.com/sdk?lang=en"));
+        p.Controls.Add(hiMobileStatus); p.Controls.Add(bar); p.Controls.Add(title);
+        return p;
+    }
+
+    Control BuildHiDiagnostics()
+    {
+        var p = HiPanel();
+        var bar = HiButtons();
+        HiButton(bar, "Собрать диагностику Hi Rokid", async () => await CollectHiDiagnostics());
+        HiButton(bar, "Сохранить отчёт", SaveHiDiagnostics);
+        hiDiagnosticsOutput.Dock = DockStyle.Fill; hiDiagnosticsOutput.Multiline = true; hiDiagnosticsOutput.ReadOnly = true;
+        hiDiagnosticsOutput.ScrollBars = ScrollBars.Both; hiDiagnosticsOutput.WordWrap = false;
+        hiDiagnosticsOutput.BackColor = Color.FromArgb(5, 5, 5); hiDiagnosticsOutput.ForeColor = Color.Gainsboro;
+        hiDiagnosticsOutput.Font = new Font("Consolas", 9);
+        p.Controls.Add(hiDiagnosticsOutput); p.Controls.Add(bar);
+        return p;
+    }
+
+    async Task CollectHiDiagnostics()
+    {
+        var d = SelectedReadyDevice("сбора диагностики Hi Rokid");
+        if (d == null) return;
+        var commands = new (string Name, string[] Args)[] {
+            ("getprop", new[] { "shell", "getprop" }),
+            ("battery", new[] { "shell", "dumpsys", "battery" }),
+            ("wifi", new[] { "shell", "dumpsys", "wifi" }),
+            ("bluetooth", new[] { "shell", "dumpsys", "bluetooth_manager" }),
+            ("power", new[] { "shell", "dumpsys", "power" }),
+            ("deviceidle", new[] { "shell", "dumpsys", "deviceidle" }),
+            ("packages", new[] { "shell", "pm", "list", "packages", "-3" })
+        };
+        var sb = new StringBuilder();
+        sb.AppendLine("RGRV101DC / Hi Rokid diagnostic snapshot");
+        sb.AppendLine("UTC: " + DateTime.UtcNow.ToString("O"));
+        sb.AppendLine("Serial: " + d.Serial);
+        foreach (var item in commands)
+        {
+            var r = await Adb(new[] { "-s", d.Serial }.Concat(item.Args).ToArray());
+            sb.AppendLine("\r\n===== " + item.Name + " | exit=" + r.Code + " =====");
+            sb.AppendLine(r.Output);
+        }
+        hiDiagnosticsOutput.Text = sb.ToString();
+        WriteLog("[HI ROKID/DIAG] Снимок собран для " + d.Serial);
+    }
+
+    void SaveHiDiagnostics()
+    {
+        if (string.IsNullOrWhiteSpace(hiDiagnosticsOutput.Text)) { MessageBox.Show(this, "Сначала соберите диагностику."); return; }
+        using var dialog = new SaveFileDialog { Filter = "Текстовый отчёт (*.txt)|*.txt", FileName = "HiRokid-diagnostics-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".txt" };
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            File.WriteAllText(dialog.FileName, hiDiagnosticsOutput.Text, Encoding.UTF8);
+            WriteLog("[HI ROKID/DIAG] Отчёт сохранён: " + dialog.FileName);
+        }
+    }
+
+    void OpenHiUrl(string url)
+    {
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch (Exception ex) { MessageBox.Show(this, "Не удалось открыть ссылку: " + ex.Message); }
+    }
+}
