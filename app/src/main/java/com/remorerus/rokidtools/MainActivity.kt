@@ -7,7 +7,12 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -23,6 +28,14 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Enforce the dark presentation on the glasses, including system bars.
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
+        window.decorView.systemUiVisibility = 0
+        window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or
+                WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
+
         buildUi()
         refreshStatus()
     }
@@ -31,27 +44,34 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(18, 16, 18, 20)
-            setBackgroundColor(0xFFF4F6F8.toInt())
+            setBackgroundColor(Color.BLACK)
         }
         val title = TextView(this).apply {
             text = "ROKID TOOLS"
             textSize = 23f
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(4, 8, 4, 4)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(4, 10, 4, 6)
         }
         val subtitle = TextView(this).apply {
             text = "Утилиты и диагностика Rokid RG"
             textSize = 13f
             gravity = Gravity.CENTER
-            setTextColor(0xFF52616B.toInt())
+            setTextColor(0xFFBDBDBD.toInt())
             setPadding(4, 0, 4, 14)
         }
         statusView = TextView(this).apply {
             textSize = 13f
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(Color.WHITE)
             setPadding(12, 12, 12, 12)
-            setBackgroundColor(0xFFE5EBF0.toInt())
+            setBackground(
+                GradientDrawable().apply {
+                    setColor(0xFF1E1E1E.toInt())
+                    cornerRadius = 10f
+                    setStroke(1, 0xFF424242.toInt())
+                }
+            )
         }
         root.addView(title)
         root.addView(subtitle)
@@ -76,6 +96,7 @@ class MainActivity : Activity() {
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
+            setBackgroundColor(Color.BLACK)
             addView(root)
         }
         setContentView(scroll)
@@ -86,6 +107,10 @@ class MainActivity : Activity() {
             text = label
             isAllCaps = false
             textSize = 14f
+            setTextColor(Color.WHITE)
+            backgroundTintList = ColorStateList.valueOf(0xFF303030.toInt())
+            minHeight = 46
+            setPadding(14, 8, 14, 8)
             setOnClickListener { action() }
         }
         parent.addView(button, LinearLayout.LayoutParams(
