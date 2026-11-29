@@ -419,7 +419,7 @@ internal sealed partial class MainForm
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var dir = Path.Combine(dialog.SelectedPath, $"RGRV101DC-{SafeName(d.Model)}-snapshot-{DateTime.Now:yyyyMMdd-HHmmss}");
         Directory.CreateDirectory(dir);
-        var commands = new[] { "getprop", "pm list packages -3", "dumpsys wifi", "dumpsys accessibility", "dumpsys power", "dumpsys deviceidle", "dumpsys battery", "dumpsys activity processes" };
+        var commands = new[] { "getprop", "pm list packages -3", "dumpsys wifi", "dumpsys accessibility", "dumpsys power", "dumpsys deviceidle", "dumpsys battery", "dumpsys activity processes", "dumpsys package com.rokid.os.sprite.assistserver", "dumpsys package providers" };
         var manifest = new List<object>();
         foreach (var command in commands)
         {
@@ -450,7 +450,7 @@ internal sealed partial class MainForm
         var bug = await AdbLong(240, "-s", d.Serial, "bugreport", bugreport);
         entries.Add(new { command = "adb bugreport", exitCode = bug.Code, output = bug.Output, file = File.Exists(bugreport) ? "bugreport.zip" : null });
         WriteLog($"[DIAG] bugreport exit={bug.Code}; {bug.Output}");
-        var commands = new[] { "logcat -d -v threadtime", "getprop", "pm list packages -f", "dumpsys wifi", "dumpsys accessibility", "dumpsys power", "dumpsys deviceidle", "dumpsys activity processes", "dumpsys window", "dumpsys battery", "dumpsys display", "dumpsys jobscheduler", "dumpsys input" };
+        var commands = new[] { "logcat -d -v threadtime", "getprop", "pm list packages -f", "dumpsys wifi", "dumpsys accessibility", "dumpsys power", "dumpsys deviceidle", "dumpsys activity processes", "dumpsys window", "dumpsys battery", "dumpsys display", "dumpsys jobscheduler", "dumpsys input", "dumpsys package com.rokid.os.sprite.assistserver", "dumpsys package providers", "dumpsys activity providers", "dumpsys activity services com.rokid.os.sprite.assistserver", "content query --uri content://com.rokid.os.sprite.assistserver.aiui.packages", "content query --uri content://com.rokid.aiui.develop" };
         foreach (var command in commands)
         {
             status.Text = "Диагностика: " + command;
@@ -458,6 +458,16 @@ internal sealed partial class MainForm
             var name = SafeName(command.Replace(' ', '_')) + ".txt";
             File.WriteAllText(Path.Combine(dir, name), r.Output);
             entries.Add(new { command, exitCode = r.Code, file = name });
+            if (command == "logcat -d -v threadtime")
+            {
+                var aiuiLines = r.Output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
+                    .Where(line => System.Text.RegularExpressions.Regex.IsMatch(line,
+                        @"AIUI|Aiui|AssistServer|assistserver|DevelopAgent|agentId|agent_id|AIX|resource.?package|cloud.?resource|sprite\.aiui",
+                        System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                    .ToArray();
+                File.WriteAllLines(Path.Combine(dir, "logcat-aiui-filtered.txt"), aiuiLines, new UTF8Encoding(true));
+                entries.Add(new { command = "AIUI / AssistServer log filter", lineCount = aiuiLines.Length, file = "logcat-aiui-filtered.txt" });
+            }
             WriteLog($"[DIAG] {command}: exit={r.Code}");
         }
         var manifest = new { createdUtc = DateTime.UtcNow, device = d, bugreportExitCode = bug.Code, entries };
