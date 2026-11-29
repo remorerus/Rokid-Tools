@@ -1,0 +1,33 @@
+name: Build RE-Vision PC Bridge
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'windows-bridge/**'
+      - '.github/workflows/build-windows-bridge.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish Windows service
+        run: dotnet publish windows-bridge/RokidBridge.csproj -c Release -r win-x64 --self-contained true -o publish
+      - name: Package
+        shell: pwsh
+        run: |
+          Copy-Item windows-bridge/install-service.ps1 publish/
+          Copy-Item windows-bridge/uninstall-service.ps1 publish/
+          Copy-Item windows-bridge/README_RU.md publish/
+          Compress-Archive -Path publish/* -DestinationPath RE-Vision-PC-Bridge-preview.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RE-Vision-PC-Bridge-preview
+          path: RE-Vision-PC-Bridge-preview.zip
+          if-no-files-found: error
+          retention-days: 14
