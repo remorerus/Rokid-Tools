@@ -3,6 +3,8 @@
 Windows desktop utility for managing multiple Android ADB devices over USB and Wi-Fi.
 
 ## Features
+
+### Уже реализовано в текущей preview-ветке
 - Detect currently authorized USB and Wi-Fi ADB devices.
 - Discover Wi-Fi ADB connect endpoints through ADB mDNS.
 - Save multiple device profiles locally in the user's LocalAppData folder.
@@ -10,6 +12,14 @@ Windows desktop utility for managing multiple Android ADB devices over USB and W
 - Pair or re-pair with the temporary Android Wireless debugging pairing code.
 - Save refreshed connect endpoint after pairing.
 - Copy the application log and export a JSON diagnostic bundle.
+- Встроенная рабочая область с вкладками «Экран», «Приложения», «Файлы», «Управление», «Диагностика».
+- scrcpy в центральной панели с отдельной верхней плашкой для перемещения изображения внутри области.
+- Установка APK через выбор файла или drag & drop; конфликт подписи распознаётся отдельно, приложение не удаляется автоматически.
+- Список пользовательских приложений Android, запуск и удаление с подтверждением.
+- Передача файлов на устройство и обратно через ADB push/pull.
+- Быстрые ADB-действия Home/Back/Recents/Volume и запрос кнопки питания с подтверждением.
+- Чтение системных параметров; изменение яркости с повторным чтением значения.
+- Диагностический снимок и полный пакет с bugreport, logcat, getprop, dumpsys, manifest.json и ZIP.
 - Dark interface.
 
 ## Requirements
