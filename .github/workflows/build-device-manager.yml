@@ -30,7 +30,7 @@ jobs:
           Expand-Archive "$env:RUNNER_TEMP\scrcpy.zip" "$env:RUNNER_TEMP\scrcpy" -Force
           $exe = Get-ChildItem "$env:RUNNER_TEMP\scrcpy" -Filter scrcpy.exe -Recurse | Select-Object -First 1
           if (-not $exe) { throw "scrcpy.exe отсутствует в загруженном архиве." }
-          $scrcpyDir = $exe.Directory.FullName
+          "SCRCPY_DIR=$($exe.Directory.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Publish application
         shell: pwsh
         run: |
@@ -40,7 +40,7 @@ jobs:
           Copy-Item "$env:RUNNER_TEMP\platform-tools\platform-tools\AdbWinApi.dll" publish/platform-tools/
           Copy-Item "$env:RUNNER_TEMP\platform-tools\platform-tools\AdbWinUsbApi.dll" publish/platform-tools/
           New-Item -ItemType Directory -Force publish/scrcpy | Out-Null
-          Copy-Item "$env:RUNNER_TEMP\scrcpy\*\*" publish/scrcpy/ -Recurse -Force
+          Copy-Item "$env:SCRCPY_DIR\*" publish/scrcpy/ -Recurse -Force
           Compress-Archive -Path publish/* -DestinationPath RE-Vision-Device-Manager-preview.zip -Force
       - uses: actions/upload-artifact@v4
         with:
