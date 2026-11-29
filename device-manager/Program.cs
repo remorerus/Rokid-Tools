@@ -164,6 +164,7 @@ internal sealed partial class MainForm : Form
         screenHost.Resize += (_, _) => ResizeScrcpyWindow();
         BuildAppsTab();
         BuildFilesTab();
+        BuildControlsTab();
         BuildDiagnosticsTab();
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 5, 0, 0), AutoScroll = true };
