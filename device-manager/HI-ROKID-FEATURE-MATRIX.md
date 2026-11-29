@@ -39,6 +39,14 @@ Primary sources:
 | Cloud resource package refresh | Hi Rokid developer/resource workflow | Official-app handoff only | Local `.aix` install is not cloud resource refresh. Need documented cloud API or handoff. |
 | User guide / tutorials / Discover | App listing describes User Guide/Discover content | Not implemented | Could add links/content only where publicly accessible; app-personalized content remains official-app handoff. |
 | App services / imaging / head-up display | Recent release notes list imaging settings, interval capture, Head-Up Display and Instant Sync | Not implemented | Version/model/region dependent; obtain the user's app version and hardware evidence before implementing device commands. |
+| Head-Up Display / wear detection | Version 1.17.0 adds a Head-Up Display guide; release notes also refine wear-detection setup | Not implemented | Model/firmware-specific; map triggers and supported settings before implementation. |
+| Camera / imaging controls | Settings > App Services > Imaging; interval recording, voice controls, photo preview and Instant Sync | Not implemented | Need the exact imaging controls and a supported camera command API. |
+| Glasses app order / permissions | Version 1.14.0 adds app-order customization and third-party app permission management | Not implemented | Need vendor-supported app manager interfaces; do not edit private settings files. |
+| Translation audio sources / DuoTalk | Version 1.12.0 adds Podcasts audio source and phone audio playback for two-way translation | Official-app handoff only | Audio routing and translation service state must be authorized and hardware-tested. |
+| Vision / AI interaction | Version 1.11.3 adds Vision for real-time scene descriptions; version 1.15 adds phone text input to AI Assistant | Official-app handoff only | Cloud/model/region entitlements are not exposed by the current Windows integration. |
+| Shortcuts / helmet mode | Release notes describe custom voice shortcuts and Helmet Mode | Not implemented | Need exact settings schema, wake-word behavior and device-side API. |
+| Audio modes / voice notifications | Release notes describe audio routing, selectable audio modes and voice notifications | Not implemented | Separate Bluetooth routing, glasses volume and app notification preferences. |
+| Live subtitles / translation audio | Release notes describe subtitles, spoken translation and language-specific controls | Official-app handoff only | Use a verified live audio session; no synthetic translation status. |
 | Audio routing / gestures / touchpad actions | Release notes describe audio routing and customizable two-finger gestures | Not implemented | Need exact menu schema and supported device command path. |
 | Diagnostics | Android/ADB system diagnostics | Partial: ADB snapshot, display report, logs | Add app/service version, package/activity and transport diagnostics without collecting secrets. |
 
