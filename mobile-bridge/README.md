@@ -15,7 +15,8 @@ This directory belongs to **RGRV101DC (Windows Rokid Control Center)**. It is no
 - CXR-L is the public mobile SDK for Android and iOS, version 1.1.2 on the official SDK overview (updated 2026-09-08). It requires the Rokid AI / Hi Rokid app and exposes supported glasses I/O through that app.
 - CXR-M is a separate business SDK for Android only; it is not the default route for this project and is documented as incompatible with running Rokid AI App alongside it on the same phone.
 - The older Rokid Mobile SDK documentation also exists for Android/iOS. Do not mix its APIs or version numbers with CXR-L.
-- The exact CXR-L iOS and Android API signatures, SDK package versions, and supported feature matrix must be taken from the matching CXR-L release docs/sample before implementation. Do not copy legacy Mobile SDK method names into CXR-L adapters.
+- The linked GitHub repositories named mobile-sdk-ios-docs and mobile-sdk-android-docs document the older Rokid Mobile SDK (account/binder/skill/device APIs); they are not sufficient CXR-L API references. Do not copy their API names, credentials, or pairing flows into CXR-L adapters.
+- The exact CXR-L iOS and Android API signatures, SDK package versions, authorization flow, and supported feature matrix must be taken from the matching CXR-L release docs/sample before implementation. Validate compatibility against the actual global Hi Rokid app version and glasses firmware; do not infer it from the SDK overview alone.
 
 ## Planned companion responsibilities
 
@@ -45,6 +46,7 @@ In particular, AIUI cloud resource refresh is not equivalent to local `.aix` ins
 - iOS builds and signing require macOS + Xcode and a valid Apple signing identity.
 - Android builds can be produced with the Android Gradle toolchain.
 - No real-glasses test is implied by a successful Windows compile.
+- Current branch status (2026-11-29): this directory contains planning documents only; Android/iOS companion applications and their CXR-L adapters are not yet implemented.
 
 ## Official references
 
