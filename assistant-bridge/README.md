@@ -1,0 +1,92 @@
+# RGRV101DC Assistant Bridge — ChatGPT-facing control plane
+
+This bridge is a separate interface from the iPhone/Android CXR-L companions. It belongs to RGRV101DC and must never be placed in the separate RE:Vision WOL application.
+
+## Purpose
+
+Expose a narrow, auditable set of RGRV101DC capabilities to an authorized assistant through Model Context Protocol (MCP). The assistant talks to the Windows control center; it does not connect directly to Bluetooth, ADB, the glasses, or the mobile SDK.
+
+## Intended topology
+
+    ChatGPT / supported OpenAI client
+                |
+       authenticated MCP session
+                |
+       OpenAI Secure MCP Tunnel
+       (outbound-only tunnel client)
+                |
+       Windows MCP host (localhost)
+                |
+       RGRV101DC command broker
+          /             \
+      local ADB       mobile bridge
+                         /      \
+                      Android   iOS
+                       CXR-L    CXR-L
+                          \      /
+                         Rokid AI / Hi Rokid
+                                |
+                              glasses
+
+The tunnel is optional for other MCP-capable clients; ChatGPT's supported connection path and plan/workspace permissions must be verified before deployment. Do not expose an unauthenticated public HTTP listener or open inbound router ports.
+
+## Important ChatGPT availability constraint
+
+OpenAI's current Help Center documentation says custom MCP server connections with full MCP support are available for Business and Enterprise/Edu workspaces; Pro can connect with read/fetch permissions. Free is not listed as having custom MCP server connections. Therefore:
+- Build and test the MCP host independently of ChatGPT.
+- Do not claim this ChatGPT account can connect to it until the actual account UI permits adding a custom MCP server.
+- A separate OpenAI API / Responses API integration is another route, but requires its own API project, credentials, implementation and billing; it is not automatically included with ChatGPT.
+- OpenAI Secure MCP Tunnel can connect a private local MCP server without exposing it publicly, but tunnel setup and product/account permissions are separate prerequisites.
+
+## Tool groups — planned allowlist
+
+### Read-only first
+- `rgrv.status`: application, ADB server, connected device and selected transport status.
+- `glasses.snapshot`: model, firmware/build, battery, Wi-Fi/Bluetooth and supported state values.
+- `aiui.inventory`: installed AIX agents and widget layout, preserving raw output when parsing is uncertain.
+- `bridge.companions`: registered iOS/Android companions, last-seen timestamps, SDK versions, session state and lease holder.
+- `diagnostics.collect`: sanitized diagnostic snapshot and recent application errors.
+- `logs.read`: bounded, redacted log excerpts.
+
+### Explicitly confirmed write operations
+- `glasses.settings.open`: open a named Android settings screen.
+- `aiui.widget.launch`: launch a named installed AIUI widget using validated arguments.
+- `device.action`: only individually allowlisted, low-risk operations with explicit user approval.
+- `bridge.lease.switch`: transfer the single active control lease to a selected companion after confirmation.
+
+Do not expose arbitrary shell, arbitrary ADB, filesystem access, process execution, package installation, account credentials, or unrestricted device commands as generic MCP tools.
+
+## Safety and authorization
+
+- Pair the Windows host with the assistant connector using a strong, revocable credential.
+- Prefer OAuth or a short-lived scoped token where supported. Never embed a long-lived secret in source code or logs.
+- Keep all secrets in Windows secure storage or environment-backed local configuration.
+- Separate read-only tools from write tools. Mark read-only tools accurately in MCP metadata.
+- Require explicit confirmation for device changes, installation, deletion, account-sensitive actions, or anything with side effects.
+- Validate every argument against strict enums/ranges and selected device identity.
+- Use a single command broker so ADB, CXR-L, and any future transport share policy, logging and device selection.
+- Record action, caller, target device, result and timestamp; redact tokens, account identifiers and private media.
+- Disconnect/revoke a companion without affecting the other companion or the official Hi Rokid pairing.
+- The assistant bridge must not take over or rewrite native Hi Rokid pairing.
+
+## Relationship to mobile CXR-L bridge
+
+The mobile bridge remains a separate transport adapter. CXR-L is a public Android/iOS mobile SDK that operates through the Rokid AI application. Exact API signatures, authorization requirements and supported capabilities must be taken from the matching CXR-L release documentation and tested with the actual global Hi Rokid app and glasses firmware.
+
+The GitHub repositories named `mobile-sdk-ios-docs` and `mobile-sdk-android-docs` describe the older Rokid Mobile SDK (account/binder/skill/device APIs). Do not treat those legacy APIs as CXR-L documentation or mix their credentials and API names into CXR-L adapters.
+
+## Current implementation status (2026-11-29)
+
+- Windows RGRV101DC UI has a "Мобильные мосты" page, but it explicitly reports that Android and iOS SDK adapters are not connected.
+- `mobile-bridge/README.md` and `mobile-bridge/PROTOCOL.md` are architecture/protocol drafts only.
+- No Android companion project, iOS companion project, Windows MCP host, MCP tunnel profile, or end-to-end ChatGPT tool call has been verified in this branch.
+- The next implementation sequence is: freeze the command-broker contract; implement local Windows MCP host with read-only tools; test it locally; add scoped write tools and approvals; then implement Android CXR-L adapter; implement iOS CXR-L adapter on macOS/Xcode; finally validate the tunnel and ChatGPT account eligibility.
+
+## Official references
+
+- Rokid CXR-L SDK overview: https://developerdoc.rokid.com/sdk?lang=en
+- Legacy iOS Mobile SDK docs (not CXR-L): https://github.com/rokid/mobile-sdk-ios-docs
+- Legacy Android Mobile SDK docs (not CXR-L): https://github.com/rokid/mobile-sdk-android-docs
+- OpenAI custom MCP server setup: https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
+- OpenAI Secure MCP Tunnel: https://developers.openai.com/api/docs/guides/secure-mcp-tunnels
+- OpenAI MCP servers: https://developers.openai.com/api/docs/guides/tools-connectors-mcp
