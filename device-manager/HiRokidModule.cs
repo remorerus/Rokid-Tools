@@ -35,6 +35,9 @@ internal sealed partial class MainForm
         AddHiPage("Устройство", BuildHiDevice());
         AddHiPage("Дисплей", BuildHiDisplay());
         AddHiPage("AIUI и агенты", BuildHiAiui());
+        var widgetsPage = new TabPage("Виджеты") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White };
+        hiRokidTabs.TabPages.Add(widgetsPage);
+        BuildHiWidgetsPage(widgetsPage);
         AddHiPage("Медиатека", BuildHiMedia());
         AddHiPage("Ресурсы Hi Rokid", BuildHiResources());
         AddHiPage("AI-сервисы и переводчик", BuildHiServices());
