@@ -636,7 +636,7 @@ internal sealed partial class MainForm : Form
         try
         {
             var title = "REVisionScrcpyPreview";
-            var psi = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)!, CreateNoWindow = false };
+            var psi = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)!, CreateNoWindow = true };
             psi.ArgumentList.Add("--serial"); psi.ArgumentList.Add(d.Serial);
             psi.ArgumentList.Add("--window-title"); psi.ArgumentList.Add(title);
             psi.ArgumentList.Add("--window-borderless");
@@ -650,9 +650,10 @@ internal sealed partial class MainForm : Form
             {
                 await Task.Delay(250);
                 if (p.HasExited) break;
-                p.Refresh();
-                var hwnd = p.MainWindowHandle;
-                if (hwnd == IntPtr.Zero) hwnd = FindWindow(null, title);
+                // scrcpy.exe may expose its console as MainWindowHandle.
+                // Always locate the SDL mirror window by the explicit --window-title;
+                // never embed the process console as if it were the device display.
+                var hwnd = FindWindow(null, title);
                 if (hwnd != IntPtr.Zero)
                 {
                     scrcpyWindow = hwnd;
