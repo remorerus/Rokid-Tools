@@ -86,14 +86,14 @@ internal sealed class MainForm : Form
         grid.AllowUserToAddRows = false; grid.ReadOnly = true; grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
         foreach (var c in new[] { "Устройство", "Состояние", "Тип", "Serial / адрес" }) grid.Columns.Add(c, c);
-        found.Controls.Add(grid);
+        ((Panel)found.Tag!).Controls.Add(grid);
 
         var savedBox = Section("Сохранённые устройства");
         top.Controls.Add(savedBox, 1, 0);
         savedList.Dock = DockStyle.Fill; savedList.BackColor = Color.FromArgb(18, 18, 18);
         savedList.ForeColor = Color.White; savedList.BorderStyle = BorderStyle.None;
         savedList.SelectedIndexChanged += (_, _) => { };
-        savedBox.Controls.Add(savedList);
+        ((Panel)savedBox.Tag!).Controls.Add(savedList);
 
         var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
         bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
@@ -114,7 +114,7 @@ internal sealed class MainForm : Form
         log.Dock = DockStyle.Fill; log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical;
         log.BackColor = Color.FromArgb(5, 5, 5); log.ForeColor = Color.Gainsboro;
         log.BorderStyle = BorderStyle.None; log.Font = new Font("Consolas", 9);
-        logSection.Controls.Add(log);
+        ((Panel)logSection.Tag!).Controls.Add(log);
 
         status.Dock = DockStyle.Fill; status.ForeColor = Color.Silver; status.TextAlign = ContentAlignment.MiddleLeft;
         root.Controls.Add(status, 0, 3);
@@ -126,11 +126,12 @@ internal sealed class MainForm : Form
     Panel Section(string title)
     {
         var outer = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 17, 17), Padding = new Padding(9), Margin = new Padding(5) };
-        outer.Controls.Add(new Label { Text = title, Dock = DockStyle.Top, Height = 26, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 10) });
+        var heading = new Label { Text = title, Dock = DockStyle.Top, Height = 26, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 10) };
         var inner = new Panel { Dock = DockStyle.Fill, BackColor = outer.BackColor, Padding = new Padding(0, 5, 0, 0) };
         outer.Controls.Add(inner);
-        inner.BringToFront();
-        return inner;
+        outer.Controls.Add(heading);
+        outer.Tag = inner;
+        return outer;
     }
 
     void Button(FlowLayoutPanel p, string caption, Action action)
