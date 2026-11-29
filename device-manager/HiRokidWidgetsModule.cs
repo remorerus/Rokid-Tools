@@ -9,7 +9,7 @@ namespace RGRV101DC;
 internal sealed partial class MainForm
 {
     readonly ListBox hiWidgetsList = new();
-    readonly Panel hiWidgetViewHost = new();
+    readonly FlowLayoutPanel hiWidgetViewHost = new() { Dock = DockStyle.Fill, AutoScroll = true, WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(8) };
     readonly Label hiWidgetsStatus = new();
     readonly List<LoadedHiWidget> loadedHiWidgets = new();
     readonly string hiWidgetsDirectory = Path.Combine(
@@ -33,8 +33,8 @@ internal sealed partial class MainForm
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = root.BackColor };
         HiButton(actions, "Установить виджет (.zip)", InstallHiWidgetPackage);
         HiButton(actions, "Обновить список", RefreshHiWidgets);
-        HiButton(actions, "Открыть выбранный", OpenSelectedHiWidget);
-        HiButton(actions, "Закрыть виджет", CloseHiWidget);
+        HiButton(actions, "Добавить выбранный на панель", OpenSelectedHiWidget);
+        HiButton(actions, "Очистить панель", CloseHiWidget);
         root.Controls.Add(actions, 0, 0);
         root.SetColumnSpan(actions, 2);
 
@@ -45,9 +45,7 @@ internal sealed partial class MainForm
         hiWidgetsList.SelectedIndexChanged += (_, _) => ShowHiWidgetDetails();
         root.Controls.Add(hiWidgetsList, 0, 1);
 
-        hiWidgetViewHost.Dock = DockStyle.Fill;
         hiWidgetViewHost.BackColor = Color.FromArgb(10, 10, 10);
-        hiWidgetViewHost.BorderStyle = BorderStyle.FixedSingle;
         root.Controls.Add(hiWidgetViewHost, 1, 1);
 
         hiWidgetsStatus.Dock = DockStyle.Fill;
@@ -73,7 +71,7 @@ internal sealed partial class MainForm
             if (!File.Exists(manifestPath)) continue;
             try
             {
-                var manifest = JsonSerializer.Deserialize<HiWidgetManifest>(File.ReadAllText(manifestPath));
+                var manifest = JsonSerializer.Deserialize<HiWidgetManifest>(File.ReadAllText(manifestPath), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 if (manifest == null || !IsSafeWidgetId(manifest.Id) ||
                     string.IsNullOrWhiteSpace(manifest.EntryAssembly) || Path.GetFileName(manifest.EntryAssembly) != manifest.EntryAssembly)
                     continue;
@@ -116,8 +114,12 @@ internal sealed partial class MainForm
             MessageBox.Show(this, "Выберите виджет в списке.");
             return;
         }
-        CloseHiWidget();
         var loaded = loadedHiWidgets[index];
+        if (hiWidgetViewHost.Controls.Cast<Control>().Any(card => Equals(card.Tag, loaded.Manifest.Id)))
+        {
+            hiWidgetsStatus.Text = "Уже добавлен на панель: " + loaded.Manifest.Name;
+            return;
+        }
         try
         {
             var serial = (hiDeviceSelector.SelectedItem as Device)?.Serial;
@@ -125,10 +127,34 @@ internal sealed partial class MainForm
                 message => WriteLog("[HI ROKID/WIDGET/" + loaded.Manifest.Id + "] " + message));
             var view = loaded.Instance.CreateView(context);
             if (view == null) throw new InvalidOperationException("Виджет вернул пустое представление.");
+
+            var card = new Panel
+            {
+                Width = 360, Height = 270, Margin = new Padding(8), Padding = new Padding(8),
+                BackColor = Color.FromArgb(24, 24, 24), BorderStyle = BorderStyle.FixedSingle, Tag = loaded.Manifest.Id
+            };
+            var header = new Panel { Dock = DockStyle.Top, Height = 32, BackColor = card.BackColor };
+            var caption = new Label
+            {
+                Text = loaded.Manifest.Name + " · " + loaded.Manifest.Version,
+                Dock = DockStyle.Fill, ForeColor = Color.White, TextAlign = ContentAlignment.MiddleLeft
+            };
+            var close = new Button
+            {
+                Text = "×", Dock = DockStyle.Right, Width = 34, FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(45, 45, 45), ForeColor = Color.White
+            };
+            close.Click += (_, _) => { hiWidgetViewHost.Controls.Remove(card); card.Dispose(); };
+            header.Controls.Add(caption);
+            header.Controls.Add(close);
+            var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0), BackColor = card.BackColor };
             view.Dock = DockStyle.Fill;
-            hiWidgetViewHost.Controls.Add(view);
-            hiWidgetsStatus.Text = "Открыт: " + loaded.Manifest.Name;
-            WriteLog("[HI ROKID/WIDGET] Открыт " + loaded.Manifest.Id);
+            body.Controls.Add(view);
+            card.Controls.Add(body);
+            card.Controls.Add(header);
+            hiWidgetViewHost.Controls.Add(card);
+            hiWidgetsStatus.Text = "На панели: " + hiWidgetViewHost.Controls.Count + " виджет(ов). Добавлен: " + loaded.Manifest.Name;
+            WriteLog("[HI ROKID/WIDGET] Добавлен на панель " + loaded.Manifest.Id);
         }
         catch (Exception ex)
         {
@@ -165,12 +191,17 @@ internal sealed partial class MainForm
             Title = "Установить Windows-виджет"
         };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (MessageBox.Show(this,
+            "Виджеты — это исполняемые .NET-модули. Они работают с правами текущего пользователя Windows и не изолированы песочницей. Устанавливайте только доверенные пакеты. Продолжить?",
+            "Безопасность виджетов", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         var staging = Path.Combine(Path.GetTempPath(), "rgrv-widget-" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(staging);
             using (var archive = ZipFile.OpenRead(dialog.FileName))
             {
+                if (archive.Entries.Count > 1000 || archive.Entries.Sum(entry => entry.Length) > 100L * 1024 * 1024)
+                    throw new InvalidDataException("Архив превышает лимит: 1000 файлов или 100 МБ распакованных данных.");
                 foreach (var entry in archive.Entries)
                 {
                     var destination = Path.GetFullPath(Path.Combine(staging, entry.FullName));
