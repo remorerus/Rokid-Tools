@@ -109,7 +109,7 @@ internal sealed partial class MainForm
         hiOverviewStatus.Text = "Состояние ещё не запрошено. Выберите авторизованные очки в разделе RGRV101DC и нажмите «Обновить состояние».";
         var bar = HiButtons();
         HiButton(bar, "Обновить состояние", async () => await RefreshHiOverview());
-        HiButton(bar, "Открыть Bluetooth на очках", async () => await OpenHiDeviceSettings("android.settings.BLUETOOTH_SETTINGS"));
+        HiButton(bar, "Bluetooth-настройки (диагностика)", async () => await OpenHiDeviceSettings("android.settings.BLUETOOTH_SETTINGS"));
         HiButton(bar, "Открыть Wi-Fi на очках", async () => await OpenHiDeviceSettings("android.settings.WIFI_SETTINGS"));
         var note = HiLabel("В этом разделе собраны функции Hi Rokid. Существующая вкладка RGRV101DC сохранена отдельно. Статусы показывают только фактически полученные ответы ADB/CLI; облачные и мобильные функции не подменяются фиктивными состояниями.", 90);
         p.Controls.Add(note); p.Controls.Add(hiOverviewStatus); p.Controls.Add(bar); p.Controls.Add(heading);
@@ -142,9 +142,10 @@ internal sealed partial class MainForm
             "2. Переведите очки в режим сопряжения по инструкции для вашей модели: сложите правую дужку и трижды нажмите функциональную кнопку; дождитесь синего индикатора.\r\n" +
             "3. Выберите очки именно внутри приложения Hi Rokid и завершите процедуру там.\r\n" +
             "4. После привязки проверьте управление, камеру и медиатеку в официальном приложении.\r\n\r\n" +
-            "Windows может проверить ADB-доступ, но публичный ADB не подтверждает привязку к облачной учётной записи. Неизвестный статус так и остаётся неизвестным.", 240);
+            "Важно: очки могут быть привязаны только к одной учётной записи Rokid одновременно. Повторная привязка к другой учётной записи очищает информацию на очках. Не отвязывайте устройство и не запускайте перенос аккаунта ради проверки Windows-интеграции.\r\n\r\n" +
+            "Системные Bluetooth-настройки здесь предназначены только для диагностики. Первичное сопряжение выполняйте внутри Hi Rokid. Windows может проверить ADB-доступ, но публичный ADB не подтверждает привязку к облачной учётной записи. Неизвестный статус так и остаётся неизвестным.", 290);
         var bar = HiButtons();
-        HiButton(bar, "Bluetooth-настройки очков", async () => await OpenHiDeviceSettings("android.settings.BLUETOOTH_SETTINGS"));
+        HiButton(bar, "Системные Bluetooth-настройки (не для привязки)", async () => await OpenHiDeviceSettings("android.settings.BLUETOOTH_SETTINGS"));
         HiButton(bar, "Обновить ADB-устройства", async () => await RefreshDevices());
         HiButton(bar, "Открыть официальную инструкцию", () => OpenHiUrl("https://global.rokid.com/blogs/academy-glasses/2-4-connect-to-your-devices"));
         p.Controls.Add(body); p.Controls.Add(bar); p.Controls.Add(title);
