@@ -300,16 +300,24 @@ internal sealed partial class MainForm
 
     async Task<(int Code, string Output)> RunAixCommand(string[] args, string serial)
     {
-        // The official CLI accepts -s/--serial for non-interactive multi-device use.
-        var commandArgs = args.Concat(new[] { "--serial", serial }).ToArray();
-        // cmd.exe must receive the AIX subcommand as a bare token. Quoting it
-        // turns `install` into the literal command name `"install"` and the
-        // official CLI rejects it as an unknown command. Quote only operands
-        // and options so paths containing spaces remain intact.
-        var command = "aix " + commandArgs[0] +
-            (commandArgs.Length > 1
-                ? " " + string.Join(" ", commandArgs.Skip(1).Select(QuoteCmdArgument))
-                : "");
+        // Keep the serial option before the sole positional input for install.
+        // This matches the AIX CLI syntax: aix install [options] <input>.
+        // ANDROID_SERIAL is also set below for the child adb process.
+        string command;
+        if (args.Length == 2 && args[0] == "install")
+        {
+            command = "aix install --serial " + QuoteCmdArgument(serial) +
+                " " + QuoteCmdArgument(args[1]);
+        }
+        else
+        {
+            var commandArgs = args.Concat(new[] { "--serial", serial }).ToArray();
+            // Keep the subcommand bare; quote operands so paths with spaces survive cmd.exe.
+            command = "aix " + commandArgs[0] +
+                (commandArgs.Length > 1
+                    ? " " + string.Join(" ", commandArgs.Skip(1).Select(QuoteCmdArgument))
+                    : "");
+        }
         var psi = new ProcessStartInfo("cmd.exe")
         {
             UseShellExecute = false, RedirectStandardOutput = true,
