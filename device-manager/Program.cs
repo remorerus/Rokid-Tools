@@ -536,17 +536,15 @@ internal sealed partial class MainForm : Form
         (int Code, string Output) r;
         if (action == "__OPEN_WIRELESS_DEBUGGING__")
         {
-            // Use the tested QS_TILE_PREFERENCES command form: constrain resolution
-            // to Settings with -p (do not force the dashboard activity with -n),
-            // and pass the tile ComponentName as a typed ComponentName extra.
-            // Preserve the exact 0x54000000 launch flags from the known-working CLI recipe.
-            r = await Adb("-s", d.Serial, "shell", "am", "start",
+            // RGRV101DC: open the Wireless debugging tile preferences directly
+            // through the Settings developer dashboard Activity. Do not fall back
+            // to the general Settings or Developer Options screens.
+            r = await Adb("-s", d.Serial, "shell", "am", "start", "-W",
+                "-n", "com.android.settings/.Settings$DevelopmentSettingsDashboardActivity",
                 "-a", "android.service.quicksettings.action.QS_TILE_PREFERENCES",
-                "-p", "com.android.settings",
-                "-f", "0x54000000",
                 "--ecn", "android.intent.extra.COMPONENT_NAME",
-                "com.android.settings/com.android.settings.development.qstile.DevelopmentTiles$WirelessDebugging");
-            WriteLog($"Быстрая команда [{d.Serial}] {caption} — Wireless Debugging tile preferences: exit={r.Code}; {r.Output}");
+                "com.android.settings/.development.qstile.DevelopmentTiles$WirelessDebugging");
+            WriteLog($"Быстрая команда [{d.Serial}] {caption} — direct Wireless debugging screen: exit={r.Code}; {r.Output}");
             if (r.Code != 0)
                 WriteLog("Не удалось открыть именно Wireless debugging. Общие параметры разработчика намеренно НЕ открываются как ложный резервный переход.");
         }
