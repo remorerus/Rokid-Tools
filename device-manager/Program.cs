@@ -75,7 +75,7 @@ internal sealed partial class MainForm : Form
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), ColumnCount = 1, RowCount = 5 };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 78));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
         shellTabs.Dock = DockStyle.Fill;
@@ -167,8 +167,21 @@ internal sealed partial class MainForm : Form
         BuildHiRokidWorkspace(hiRokidPage);
         shellTabs.SelectedTab = hiRokidPage;
 
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 5, 0, 0) };
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 5, 0, 0), AutoScroll = true };
         root.Controls.Add(bar, 0, 2);
+        Button(bar, "Обновить устройства", async () => await RefreshDevices());
+        Button(bar, "Подключить сохранённое", async () => await ConnectSaved());
+        Button(bar, "Сохранить выбранное", SaveCurrent);
+        Button(bar, "Новое сопряжение", PairNew);
+        Button(bar, "Забыть профиль", Forget);
+        Button(bar, "Открыть экран", StartScrcpy);
+        Button(bar, "Закрыть экран", () => StopScrcpy(true));
+        Button(bar, "Запустить Logcat", StartLogcat);
+        Button(bar, "Остановить Logcat", () => StopLogcat(true));
+        Button(bar, "Выделить журнал", SelectAllLog);
+        Button(bar, "Копировать журнал", CopyLog);
+        Button(bar, "Сохранить TXT", ExportText);
+        Button(bar, "Экспорт JSON", ExportJson);
         Button(bar, "Быстрые команды", ShowQuickCommands);
 
         var logSection = Section("Консоль и журнал работы");
@@ -488,29 +501,10 @@ internal sealed partial class MainForm : Form
     void ShowQuickCommands()
     {
         var menu = new ContextMenuStrip();
-        void Add(string caption, Action action) =>
-            menu.Items.Add(caption, null, (_, _) => action());
-        void AddAsync(string caption, Func<Task> action) =>
-            menu.Items.Add(caption, null, async (_, _) => await action());
         void AddSetting(string caption, string action) =>
             menu.Items.Add(caption, null, async (_, _) => await RunQuickCommand(caption, action));
 
-        AddAsync("Обновить устройства", RefreshDevices);
-        AddAsync("Подключить сохранённое", ConnectSaved);
-        Add("Сохранить выбранное", SaveCurrent);
-        Add("Новое сопряжение", PairNew);
-        Add("Забыть сохранённый профиль", Forget);
-        menu.Items.Add(new ToolStripSeparator());
-        Add("Открыть экран", StartScrcpy);
-        Add("Закрыть экран", () => StopScrcpy(true));
-        menu.Items.Add(new ToolStripSeparator());
-        Add("Запустить Logcat", StartLogcat);
-        Add("Остановить Logcat", () => StopLogcat(true));
-        Add("Выделить весь журнал", SelectAllLog);
-        Add("Копировать журнал", CopyLog);
-        Add("Сохранить TXT", ExportText);
-        Add("Экспорт JSON", ExportJson);
-        menu.Items.Add(new ToolStripSeparator());
+        // Здесь остаются только быстрые команды, которые открывают разделы настроек Rokid.
         AddSetting("Отладка по Wi-Fi (Wireless debugging)", "__OPEN_WIRELESS_DEBUGGING__");
         AddSetting("Параметры разработчика", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS");
         AddSetting("Специальные возможности", "android.settings.ACCESSIBILITY_SETTINGS");
