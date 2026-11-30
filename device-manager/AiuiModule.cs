@@ -309,7 +309,7 @@ internal sealed partial class MainForm
             return (-3, "Не удалось определить глобальный каталог npm. Проверьте Node.js/npm.\r\n" + rootResult.Output);
 
         var globalRoot = rootResult.Output
-            .Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
             .LastOrDefault()?.Trim().Trim('"');
         if (string.IsNullOrWhiteSpace(globalRoot))
             return (-3, "Команда npm root -g не вернула путь к глобальным пакетам.\r\n" + rootResult.Output);
@@ -389,7 +389,7 @@ internal sealed partial class MainForm
         }
         catch (Exception ex)
         {
-            return (-3, "Не удалось запустить AIX CLI через node.exe. Нужны Node.js 20+ и @yodaos-pkg/aix-cli.\\r\\n" + ex.Message);
+            return (-3, "Не удалось запустить AIX CLI через node.exe. Нужны Node.js 20+ и @yodaos-pkg/aix-cli.\r\n" + ex.Message);
         }
     }
 
