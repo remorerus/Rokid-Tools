@@ -301,8 +301,15 @@ internal sealed partial class MainForm
     async Task<(int Code, string Output)> RunAixCommand(string[] args, string serial)
     {
         // The official CLI accepts -s/--serial for non-interactive multi-device use.
-        var commandArgs = args.Concat(new[] { "--serial", serial });
-        var command = "aix " + string.Join(" ", commandArgs.Select(QuoteCmdArgument));
+        var commandArgs = args.Concat(new[] { "--serial", serial }).ToArray();
+        // cmd.exe must receive the AIX subcommand as a bare token. Quoting it
+        // turns `install` into the literal command name `"install"` and the
+        // official CLI rejects it as an unknown command. Quote only operands
+        // and options so paths containing spaces remain intact.
+        var command = "aix " + commandArgs[0] +
+            (commandArgs.Length > 1
+                ? " " + string.Join(" ", commandArgs.Skip(1).Select(QuoteCmdArgument))
+                : "");
         var psi = new ProcessStartInfo("cmd.exe")
         {
             UseShellExecute = false, RedirectStandardOutput = true,
