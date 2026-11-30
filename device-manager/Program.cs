@@ -503,6 +503,12 @@ internal sealed partial class MainForm : Form
         return m.Success ? m.Value : "";
     }
 
+    static string EndpointHost(string endpoint)
+    {
+        var m = Regex.Match(endpoint.Trim(), @"^(?<host>\[[0-9a-fA-F:]+\]|[A-Za-z0-9._-]+):\d{1,5}$");
+        return m.Success ? m.Groups["host"].Value : "";
+    }
+
     async void PairNew()
     {
         using var f = new PairForm();
@@ -528,8 +534,34 @@ internal sealed partial class MainForm : Form
         var name = Ask("Имя для сохранения:", current?.Model ?? "Rokid Glasses");
         if (!string.IsNullOrWhiteSpace(name))
         {
-            saved.RemoveAll(x => x.ConnectEndpoint.Equals(endpoint, StringComparison.OrdinalIgnoreCase));
-            saved.Add(new SavedDevice { Name = name.Trim(), Serial = current?.Serial ?? endpoint, ConnectEndpoint = endpoint, PairEndpoint = f.PairAddress, Transport = "Wi-Fi", Model = current?.Model ?? "" });
+            var normalizedName = name.Trim();
+            var host = EndpointHost(endpoint);
+            var existing = saved.FirstOrDefault(x =>
+                x.Name.Equals(normalizedName, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(host) &&
+                (EndpointHost(x.ConnectEndpoint).Equals(host, StringComparison.OrdinalIgnoreCase) ||
+                 EndpointHost(x.PairEndpoint).Equals(host, StringComparison.OrdinalIgnoreCase)));
+
+            if (existing != null)
+            {
+                existing.Serial = current?.Serial ?? endpoint;
+                existing.ConnectEndpoint = endpoint;
+                existing.PairEndpoint = f.PairAddress;
+                existing.Transport = "Wi-Fi";
+                if (!string.IsNullOrWhiteSpace(current?.Model)) existing.Model = current.Model;
+                saved.RemoveAll(x =>
+                    !ReferenceEquals(x, existing) &&
+                    x.Name.Equals(normalizedName, StringComparison.OrdinalIgnoreCase) &&
+                    (EndpointHost(x.ConnectEndpoint).Equals(host, StringComparison.OrdinalIgnoreCase) ||
+                     EndpointHost(x.PairEndpoint).Equals(host, StringComparison.OrdinalIgnoreCase)));
+                WriteLog("Обновлён существующий профиль " + existing.Name + "; старые порты заменены, повторная запись устройства не создана.");
+            }
+            else
+            {
+                saved.RemoveAll(x => x.ConnectEndpoint.Equals(endpoint, StringComparison.OrdinalIgnoreCase));
+                saved.Add(new SavedDevice { Name = normalizedName, Serial = current?.Serial ?? endpoint, ConnectEndpoint = endpoint, PairEndpoint = f.PairAddress, Transport = "Wi-Fi", Model = current?.Model ?? "" });
+                WriteLog("Создан новый профиль: " + normalizedName);
+            }
             Persist();
         }
         status.Text = "Сопряжение завершено.";
