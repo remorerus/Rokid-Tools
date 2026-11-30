@@ -167,22 +167,9 @@ internal sealed partial class MainForm : Form
         BuildHiRokidWorkspace(hiRokidPage);
         shellTabs.SelectedTab = hiRokidPage;
 
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 5, 0, 0), AutoScroll = true };
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 5, 0, 0) };
         root.Controls.Add(bar, 0, 2);
-        Button(bar, "Обновить", async () => await RefreshDevices());
-        Button(bar, "Подключить сохранённое", async () => await ConnectSaved());
-        Button(bar, "Сохранить выбранное", SaveCurrent);
-        Button(bar, "Новое сопряжение", PairNew);
-        Button(bar, "Забыть", Forget);
-        Button(bar, "Открыть экран", StartScrcpy);
-        Button(bar, "Закрыть экран", () => StopScrcpy(true));
         Button(bar, "Быстрые команды", ShowQuickCommands);
-        Button(bar, "Запустить Logcat", StartLogcat);
-        Button(bar, "Остановить Logcat", () => StopLogcat(true));
-        Button(bar, "Выделить весь журнал", SelectAllLog);
-        Button(bar, "Копировать журнал", CopyLog);
-        Button(bar, "Сохранить TXT", ExportText);
-        Button(bar, "Экспорт JSON", ExportJson);
 
         var logSection = Section("Консоль и журнал работы");
         root.Controls.Add(logSection, 0, 3);
@@ -501,19 +488,41 @@ internal sealed partial class MainForm : Form
     void ShowQuickCommands()
     {
         var menu = new ContextMenuStrip();
-        void Add(string caption, string action) => menu.Items.Add(caption, null, async (_, _) => await RunQuickCommand(caption, action));
-        Add("Отладка по Wi-Fi (Wireless debugging)", "__OPEN_WIRELESS_DEBUGGING__");
-        Add("Параметры разработчика", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS");
-        Add("Специальные возможности", "android.settings.ACCESSIBILITY_SETTINGS");
-        Add("Приложения", "android.settings.MANAGE_APPLICATIONS_SETTINGS");
-        Add("Wi-Fi", "android.settings.WIFI_SETTINGS");
-        Add("Bluetooth", "android.settings.BLUETOOTH_SETTINGS");
-        Add("Энергосбережение", "android.settings.BATTERY_SAVER_SETTINGS");
-        Add("Информация об устройстве", "android.settings.DEVICE_INFO_SETTINGS");
-        Add("Экран", "android.settings.DISPLAY_SETTINGS");
-        Add("Звук", "android.settings.SOUND_SETTINGS");
-        Add("Способы ввода", "android.settings.INPUT_METHOD_SETTINGS");
-        Add("Дата и время", "android.settings.DATE_SETTINGS");
+        void Add(string caption, Action action) =>
+            menu.Items.Add(caption, null, (_, _) => action());
+        void AddAsync(string caption, Func<Task> action) =>
+            menu.Items.Add(caption, null, async (_, _) => await action());
+        void AddSetting(string caption, string action) =>
+            menu.Items.Add(caption, null, async (_, _) => await RunQuickCommand(caption, action));
+
+        AddAsync("Обновить устройства", RefreshDevices);
+        AddAsync("Подключить сохранённое", ConnectSaved);
+        Add("Сохранить выбранное", SaveCurrent);
+        Add("Новое сопряжение", PairNew);
+        Add("Забыть сохранённый профиль", Forget);
+        menu.Items.Add(new ToolStripSeparator());
+        Add("Открыть экран", StartScrcpy);
+        Add("Закрыть экран", () => StopScrcpy(true));
+        menu.Items.Add(new ToolStripSeparator());
+        Add("Запустить Logcat", StartLogcat);
+        Add("Остановить Logcat", () => StopLogcat(true));
+        Add("Выделить весь журнал", SelectAllLog);
+        Add("Копировать журнал", CopyLog);
+        Add("Сохранить TXT", ExportText);
+        Add("Экспорт JSON", ExportJson);
+        menu.Items.Add(new ToolStripSeparator());
+        AddSetting("Отладка по Wi-Fi (Wireless debugging)", "__OPEN_WIRELESS_DEBUGGING__");
+        AddSetting("Параметры разработчика", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS");
+        AddSetting("Специальные возможности", "android.settings.ACCESSIBILITY_SETTINGS");
+        AddSetting("Приложения", "android.settings.MANAGE_APPLICATIONS_SETTINGS");
+        AddSetting("Wi-Fi", "android.settings.WIFI_SETTINGS");
+        AddSetting("Bluetooth", "android.settings.BLUETOOTH_SETTINGS");
+        AddSetting("Энергосбережение", "android.settings.BATTERY_SAVER_SETTINGS");
+        AddSetting("Информация об устройстве", "android.settings.DEVICE_INFO_SETTINGS");
+        AddSetting("Экран", "android.settings.DISPLAY_SETTINGS");
+        AddSetting("Звук", "android.settings.SOUND_SETTINGS");
+        AddSetting("Способы ввода", "android.settings.INPUT_METHOD_SETTINGS");
+        AddSetting("Дата и время", "android.settings.DATE_SETTINGS");
         menu.Show(Cursor.Position);
     }
 
@@ -539,10 +548,10 @@ internal sealed partial class MainForm : Form
             // through the Settings developer dashboard Activity. Do not fall back
             // to the general Settings or Developer Options screens.
             r = await Adb("-s", d.Serial, "shell", "am", "start", "-W",
-                "-n", "'com.android.settings/.Settings$DevelopmentSettingsDashboardActivity'",
+                "-n", "com.android.settings/.Settings$DevelopmentSettingsDashboardActivity",
                 "-a", "android.service.quicksettings.action.QS_TILE_PREFERENCES",
                 "--ecn", "android.intent.extra.COMPONENT_NAME",
-                "'com.android.settings/.development.qstile.DevelopmentTiles$WirelessDebugging'");
+                "com.android.settings/.development.qstile.DevelopmentTiles$WirelessDebugging");
             WriteLog($"Быстрая команда [{d.Serial}] {caption} — direct Wireless debugging screen: exit={r.Code}; {r.Output}");
             if (r.Code != 0)
                 WriteLog("Не удалось открыть именно Wireless debugging. Общие параметры разработчика намеренно НЕ открываются как ложный резервный переход.");
