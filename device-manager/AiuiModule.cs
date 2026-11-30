@@ -319,6 +319,19 @@ internal sealed partial class MainForm
         psi.ArgumentList.Add("/s");
         psi.ArgumentList.Add("/c");
         psi.ArgumentList.Add(command);
+
+        // AIX CLI starts adb as a child process. RGRV101DC normally invokes
+        // its bundled adb.exe by absolute path, so that folder may not be on
+        // PATH. Prepend the exact platform-tools directory used by this app.
+        var adbDirectory = Path.GetDirectoryName(adb);
+        if (!string.IsNullOrWhiteSpace(adbDirectory) && Directory.Exists(adbDirectory))
+        {
+            var inheritedPath = psi.Environment["PATH"] ?? "";
+            var alreadyOnPath = inheritedPath.Split(Path.PathSeparator)
+                .Any(p => string.Equals(p.Trim().Trim('"'), adbDirectory, StringComparison.OrdinalIgnoreCase));
+            if (!alreadyOnPath)
+                psi.Environment["PATH"] = adbDirectory + Path.PathSeparator + inheritedPath;
+        }
         psi.Environment["ANDROID_SERIAL"] = serial;
 
         using var process = new Process { StartInfo = psi };
