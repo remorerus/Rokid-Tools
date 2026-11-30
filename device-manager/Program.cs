@@ -538,7 +538,7 @@ internal sealed partial class MainForm : Form
             // Use the tested QS_TILE_PREFERENCES command form: constrain resolution
             // to Settings with -p (do not force the dashboard activity with -n),
             // and pass the tile ComponentName as a typed ComponentName extra.
-            // 0x54000000 = NEW_TASK | CLEAR_TOP, matching the known-working CLI recipe.
+            // Preserve the exact 0x54000000 launch flags from the known-working CLI recipe.
             r = await Adb("-s", d.Serial, "shell", "am", "start",
                 "-a", "android.service.quicksettings.action.QS_TILE_PREFERENCES",
                 "-p", "com.android.settings",
