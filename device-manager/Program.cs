@@ -42,6 +42,8 @@ internal sealed partial class MainForm : Form
     Process? logcatProcess;
     Process? scrcpyProcess;
     readonly TabControl workspaceTabs = new();
+    readonly TabControl shellTabs = new();
+    TabPage? hiRokidPage;
     readonly Panel screenHost = new();
     readonly TextBox apkPathBox = new();
 
@@ -76,8 +78,11 @@ internal sealed partial class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
-        var shellTabs = new TabControl { Dock = DockStyle.Fill, Appearance = TabAppearance.Normal };
-        var hiRokidPage = new TabPage("Hi Rokid") { BackColor = Color.FromArgb(12, 12, 12), ForeColor = Color.White };
+        shellTabs.Dock = DockStyle.Fill;
+        shellTabs.Appearance = TabAppearance.Normal;
+        shellTabs.SizeMode = TabSizeMode.Fixed;
+        shellTabs.ItemSize = new Size(150, 28);
+        hiRokidPage = new TabPage("Hi Rokid") { BackColor = Color.FromArgb(12, 12, 12), ForeColor = Color.White };
         var managerPage = new TabPage("RGRV101DC") { BackColor = Color.FromArgb(12, 12, 12), ForeColor = Color.White };
         shellTabs.TabPages.Add(hiRokidPage);
         shellTabs.TabPages.Add(managerPage);
@@ -87,6 +92,10 @@ internal sealed partial class MainForm : Form
         var header = new Panel { Dock = DockStyle.Fill };
         header.Controls.Add(new Label { Text = "RGRV101DC — Rokid Control Center", Font = new Font("Segoe UI Semibold", 16), AutoSize = true, ForeColor = Color.White, Location = new Point(0, 4) });
         header.Controls.Add(new Label { Text = "Rokid  •  ADB  •  scrcpy  •  APK  •  диагностика", AutoSize = true, ForeColor = Color.Silver, Location = new Point(330, 15) });
+        var openHiRokid = new Button { Text = "ОТКРЫТЬ HI ROKID", Width = 180, Height = 34, Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(Width - 230, 4), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(35, 75, 110), ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 9) };
+        openHiRokid.FlatAppearance.BorderColor = Color.FromArgb(90, 130, 165);
+        openHiRokid.Click += (_, _) => { if (hiRokidPage != null) shellTabs.SelectedTab = hiRokidPage; };
+        header.Controls.Add(openHiRokid);
         root.Controls.Add(header, 0, 0);
 
         var workspace = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
@@ -156,6 +165,7 @@ internal sealed partial class MainForm : Form
         BuildControlsTab();
         BuildDiagnosticsTab();
         BuildHiRokidWorkspace(hiRokidPage);
+        shellTabs.SelectedTab = hiRokidPage;
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 5, 0, 0), AutoScroll = true };
         root.Controls.Add(bar, 0, 2);
@@ -439,7 +449,7 @@ internal sealed partial class MainForm : Form
             }
             else
             {
-                WriteLog("Подключение не восстановлено. Профиль и PairEndpoint оставлены без изменений; повторное Pair не запускалось.");
+                WriteLog("Подключение не восстановлено. Профиль и PairEndpoint оставлены без изменений; повторное Pair не запускался.");
             }
         }
         else
@@ -476,6 +486,87 @@ internal sealed partial class MainForm : Form
         return match.Success &&
             int.TryParse(match.Groups[1].Value, out var port) &&
             port is > 0 and <= 65535;
+    }
+
+    void SaveCurrent()
+    {
+        var i = grid.CurrentRow?.Index ?? -1;
+        if (i < 0 || i >= devices.Count) { MessageBox.Show(this, "Выберите подключённое устройство."); return; }
+        var d = devices[i];
+        var name = Ask("Имя устройства:", d.Model.Length > 0 ? d.Model : d.Product);
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var item = saved.FirstOrDefault(x => x.Serial == d.Serial) ?? new SavedDevice();
+        item.Name = name.Trim(); item.Serial = d.Serial; item.Model = d.Model; item.Transport = d.Transport;
+        if (d.Transport == "Wi-Fi")
+        {
+            item.ConnectEndpoint = Endpoint(d.Serial);
+            if (string.IsNullOrWhiteSpace(item.ConnectEndpoint))
+                item.ConnectEndpoint = ChooseEndpoint(mdnsEndpoints, "Выберите connect endpoint этого Wi-Fi устройства.");
+        }
+        if (!saved.Contains(item)) saved.Add(item);
+        Persist(); WriteLog("Сохранён профиль: " + item.Name);
+    }
+
+    static string Endpoint(string serial)
+    {
+        var m = Regex.Match(serial, @"(?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9._-]+):\d+");
+        return m.Success ? m.Value : "";
+    }
+
+    async void PairNew()
+    {
+        using var f = new PairForm();
+        if (f.ShowDialog(this) != DialogResult.OK) return;
+        status.Text = "Выполняется ADB pairing...";
+        var pair = await Adb("pair", f.PairAddress, f.PairCode);
+        WriteLog("ADB pair: " + pair.Output);
+        if (pair.Code != 0 || !pair.Output.Contains("Successfully paired", StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show(this, "Сопряжение не подтверждено. Проверьте адрес и код на очках.\n\n" + pair.Output, "Ошибка сопряжения");
+            return;
+        }
+        var scan = await Adb("mdns", "services");
+        var endpoints = MdnsEndpoints(scan.Output);
+        var endpoint = ChooseEndpoint(endpoints, "Сопряжение прошло. Выберите connect endpoint (это другой порт, не pairing port).");
+        if (string.IsNullOrWhiteSpace(endpoint))
+            endpoint = Ask("Введите connect IP:port из Wireless debugging (это другой порт):", "");
+        if (string.IsNullOrWhiteSpace(endpoint)) { WriteLog("Сопряжение есть, подключение отложено: connect endpoint не указан."); return; }
+        var connect = await Adb("connect", endpoint);
+        WriteLog("ADB connect: " + connect.Output);
+        await RefreshDevices();
+        var current = devices.FirstOrDefault(x => x.Serial.Contains(endpoint, StringComparison.OrdinalIgnoreCase));
+        var name = Ask("Имя для сохранения:", current?.Model ?? "Rokid Glasses");
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            saved.RemoveAll(x => x.ConnectEndpoint.Equals(endpoint, StringComparison.OrdinalIgnoreCase));
+            saved.Add(new SavedDevice { Name = name.Trim(), Serial = current?.Serial ?? endpoint, ConnectEndpoint = endpoint, PairEndpoint = f.PairAddress, Transport = "Wi-Fi", Model = current?.Model ?? "" });
+            Persist();
+        }
+        status.Text = "Сопряжение завершено.";
+    }
+
+    static string ChooseEndpoint(List<string> endpoints, string caption)
+    {
+        if (endpoints.Count == 1) return endpoints[0];
+        if (endpoints.Count == 0) return "";
+        using var f = new Form { Text = "Выбор ADB endpoint", Width = 520, Height = 175, StartPosition = FormStartPosition.CenterParent, BackColor = Color.FromArgb(18, 18, 18), ForeColor = Color.White, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
+        f.Controls.Add(new Label { Text = caption, Left = 12, Top = 12, Width = 480, Height = 38, ForeColor = Color.White });
+        var combo = new ComboBox { Left = 12, Top = 55, Width = 480, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Color.FromArgb(35, 35, 35), ForeColor = Color.White };
+        combo.Items.AddRange(endpoints.Cast<object>().ToArray());
+        combo.SelectedIndex = 0;
+        var ok = new Button { Text = "Выбрать", Left = 330, Top = 92, Width = 75, DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "Отмена", Left = 417, Top = 92, Width = 75, DialogResult = DialogResult.Cancel };
+        f.Controls.Add(combo); f.Controls.Add(ok); f.Controls.Add(cancel); f.AcceptButton = ok; f.CancelButton = cancel;
+        return f.ShowDialog() == DialogResult.OK ? combo.SelectedItem?.ToString() ?? "" : "";
+    }
+
+    void Forget()
+    {
+        var i = savedList.SelectedIndex;
+        if (i < 0 || i >= saved.Count) { MessageBox.Show(this, "Выберите профиль."); return; }
+        var d = saved[i];
+        if (MessageBox.Show(this, $"Удалить профиль «{d.Name}» с этого компьютера?\nADB-сопряжение на очках не удаляется.", "Подтверждение", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        saved.RemoveAt(i); Persist(); WriteLog("Удалён локальный профиль: " + d.Name);
     }
 
     void ShowQuickCommands()
