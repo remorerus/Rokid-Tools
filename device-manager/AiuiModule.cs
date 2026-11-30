@@ -370,6 +370,21 @@ internal sealed partial class MainForm
         psi.ArgumentList.Add(serial);
         psi.Environment["ANDROID_SERIAL"] = serial;
 
+        // RGRV101DC launches its own ADB by absolute path, but the AIX CLI starts
+        // a child process using the bare command name "adb". Make the exact same
+        // platform-tools directory available to the Node/AIX process tree.
+        var adbDirectory = Path.GetDirectoryName(adb);
+        if (!string.IsNullOrWhiteSpace(adbDirectory) && Directory.Exists(adbDirectory))
+        {
+            var inheritedPath = psi.Environment.TryGetValue("PATH", out var processPath)
+                ? processPath
+                : Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+            var alreadyPresent = inheritedPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                .Any(p => string.Equals(p.Trim().Trim('"'), adbDirectory, StringComparison.OrdinalIgnoreCase));
+            if (!alreadyPresent)
+                psi.Environment["PATH"] = adbDirectory + Path.PathSeparator + inheritedPath;
+        }
+
         using var process = new Process { StartInfo = psi };
         var output = new StringBuilder();
         process.OutputDataReceived += (_, e) => { if (e.Data != null) output.AppendLine(e.Data); };
