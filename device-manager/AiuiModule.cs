@@ -300,18 +300,73 @@ internal sealed partial class MainForm
 
     async Task<(int Code, string Output)> RunAixCommand(string[] args, string serial)
     {
-        // The official CLI accepts -s/--serial for non-interactive multi-device use.
-        var commandArgs = args.Concat(new[] { "--serial", serial });
-        var command = "aix " + string.Join(" ", commandArgs.Select(QuoteCmdArgument));
-        var psi = new ProcessStartInfo("cmd.exe")
+        // Do not route AIX arguments through cmd.exe. The old cmd.exe + ArgumentList
+        // combination double-escaped quotes around Windows paths, so aix received a
+        // malformed path such as ...preview\\"C:. Launch the installed CLI entry point
+        // through node.exe and pass every value as a distinct native process argument.
+        var rootResult = await RunShellCommand("npm root -g", 15000);
+        if (rootResult.Code != 0)
+            return (-3, "Не удалось определить глобальный каталог npm. Проверьте Node.js/npm.\r\n" + rootResult.Output);
+
+        var globalRoot = rootResult.Output
+            .Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .LastOrDefault()?.Trim().Trim('"');
+        if (string.IsNullOrWhiteSpace(globalRoot))
+            return (-3, "Команда npm root -g не вернула путь к глобальным пакетам.\r\n" + rootResult.Output);
+
+        var packageDirectory = Path.Combine(globalRoot, "@yodaos-pkg", "aix-cli");
+        var packageJsonPath = Path.Combine(packageDirectory, "package.json");
+        if (!File.Exists(packageJsonPath))
+            return (-3, "Не найден пакет официальной AIX CLI: " + packageJsonPath +
+                "\r\nНажмите «Проверить / установить AIX CLI» и повторите команду.");
+
+        string? entryRelativePath = null;
+        try
         {
-            UseShellExecute = false, RedirectStandardOutput = true,
-            RedirectStandardError = true, CreateNoWindow = true
+            using var packageJson = JsonDocument.Parse(await File.ReadAllTextAsync(packageJsonPath));
+            if (!packageJson.RootElement.TryGetProperty("bin", out var bin))
+                return (-3, "В package.json AIX CLI отсутствует поле bin.");
+
+            if (bin.ValueKind == JsonValueKind.String)
+            {
+                entryRelativePath = bin.GetString();
+            }
+            else if (bin.ValueKind == JsonValueKind.Object)
+            {
+                if (bin.TryGetProperty("aix", out var aixBin) && aixBin.ValueKind == JsonValueKind.String)
+                    entryRelativePath = aixBin.GetString();
+                else
+                    entryRelativePath = bin.EnumerateObject()
+                        .Select(x => x.Value.ValueKind == JsonValueKind.String ? x.Value.GetString() : null)
+                        .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+            }
+        }
+        catch (Exception ex)
+        {
+            return (-3, "Не удалось прочитать package.json AIX CLI.\r\n" + ex.Message);
+        }
+
+        if (string.IsNullOrWhiteSpace(entryRelativePath))
+            return (-3, "Не удалось определить точку входа команды aix из package.json.");
+
+        var packageRoot = Path.GetFullPath(packageDirectory);
+        var cliEntry = Path.GetFullPath(Path.Combine(packageRoot, entryRelativePath));
+        if (!cliEntry.StartsWith(packageRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+            !File.Exists(cliEntry))
+            return (-3, "Файл запуска AIX CLI не найден или находится вне каталога пакета: " + cliEntry);
+
+        var psi = new ProcessStartInfo("node.exe")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            WorkingDirectory = packageRoot
         };
-        psi.ArgumentList.Add("/d");
-        psi.ArgumentList.Add("/s");
-        psi.ArgumentList.Add("/c");
-        psi.ArgumentList.Add(command);
+        psi.ArgumentList.Add(cliEntry);
+        foreach (var argument in args) psi.ArgumentList.Add(argument);
+        psi.ArgumentList.Add("--serial");
+        psi.ArgumentList.Add(serial);
         psi.Environment["ANDROID_SERIAL"] = serial;
 
         using var process = new Process { StartInfo = psi };
@@ -334,11 +389,9 @@ internal sealed partial class MainForm
         }
         catch (Exception ex)
         {
-            return (-3, "Не удалось запустить AIX CLI. Нужны Node.js 20+ и @yodaos-pkg/aix-cli в PATH.\r\n" + ex.Message);
+            return (-3, "Не удалось запустить AIX CLI через node.exe. Нужны Node.js 20+ и @yodaos-pkg/aix-cli.\\r\\n" + ex.Message);
         }
     }
-
-    static string QuoteCmdArgument(string value) => "\"" + value.Replace("\"", "") + "\"";
 
     async Task InstallAixPackage()
     {
