@@ -539,10 +539,10 @@ internal sealed partial class MainForm : Form
             // through the Settings developer dashboard Activity. Do not fall back
             // to the general Settings or Developer Options screens.
             r = await Adb("-s", d.Serial, "shell", "am", "start", "-W",
-                "-n", "\'com.android.settings/.Settings$DevelopmentSettingsDashboardActivity\'",
+                "-n", "'com.android.settings/.Settings$DevelopmentSettingsDashboardActivity'",
                 "-a", "android.service.quicksettings.action.QS_TILE_PREFERENCES",
                 "--ecn", "android.intent.extra.COMPONENT_NAME",
-                "\'com.android.settings/.development.qstile.DevelopmentTiles$WirelessDebugging\'");
+                "'com.android.settings/.development.qstile.DevelopmentTiles$WirelessDebugging'");
             WriteLog($"Быстрая команда [{d.Serial}] {caption} — direct Wireless debugging screen: exit={r.Code}; {r.Output}");
             if (r.Code != 0)
                 WriteLog("Не удалось открыть именно Wireless debugging. Общие параметры разработчика намеренно НЕ открываются как ложный резервный переход.");
