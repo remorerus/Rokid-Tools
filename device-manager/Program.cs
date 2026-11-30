@@ -378,33 +378,104 @@ internal sealed partial class MainForm : Form
         var i = savedList.SelectedIndex;
         if (i < 0 || i >= saved.Count) { MessageBox.Show(this, "Выберите сохранённое устройство."); return; }
         var d = saved[i];
+        var connected = false;
+        var activeEndpoint = d.ConnectEndpoint;
+
         if (d.Transport == "Wi-Fi")
         {
-            if (string.IsNullOrWhiteSpace(d.ConnectEndpoint)) { MessageBox.Show(this, "Нет сохранённого connect IP:port. Запустите повторное сопряжение."); return; }
-            var r = await Adb("connect", d.ConnectEndpoint);
-            WriteLog("Подключение " + d.Name + ": " + r.Output);
-            if (!r.Output.Contains("connected to", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(activeEndpoint))
+                activeEndpoint = Ask("Введите текущий Connect IP:port из Wireless debugging. Повторное Pair не требуется:", "");
+            if (!IsValidEndpoint(activeEndpoint))
+            {
+                MessageBox.Show(this, "Укажите корректный Connect IP:port. Это порт подключения, не Pair-порт.");
+                return;
+            }
+
+            async Task<bool> TryConnect(string endpoint, string label)
+            {
+                var result = await Adb("connect", endpoint);
+                WriteLog(label + " " + endpoint + ": " + result.Output);
+                return result.Code == 0 &&
+                    (result.Output.Contains("connected to", StringComparison.OrdinalIgnoreCase) ||
+                     result.Output.Contains("already connected to", StringComparison.OrdinalIgnoreCase));
+            }
+
+            connected = await TryConnect(activeEndpoint, "Подключение сохранённого профиля");
+            if (!connected)
             {
                 var scan = await Adb("mdns", "services");
                 var endpoints = MdnsEndpoints(scan.Output);
-                var replacement = ChooseEndpoint(endpoints, "Сохранённый адрес недоступен. Выберите обнаруженный connect endpoint для " + d.Name + ".");
-                if (!string.IsNullOrWhiteSpace(replacement))
+                var replacement = ChooseEndpoint(endpoints,
+                    "Сохранённый адрес недоступен. Выберите актуальный connect endpoint для " + d.Name + ".");
+                if (string.IsNullOrWhiteSpace(replacement))
                 {
-                    var retry = await Adb("connect", replacement);
-                    WriteLog("Повторное подключение: " + retry.Output);
-                    if (retry.Code == 0 && (retry.Output.Contains("connected", StringComparison.OrdinalIgnoreCase) || retry.Output.Contains("already", StringComparison.OrdinalIgnoreCase)))
-                        d.ConnectEndpoint = replacement;
+                    replacement = Ask(
+                        "Старый порт недоступен, а mDNS не обнаружил новый.\r\n" +
+                        "На очках откройте Wireless debugging и введите текущий IP:port подключения.\r\n" +
+                        "Новое сопряжение для смены Connect-порта не требуется:",
+                        "");
                 }
+
+                if (!string.IsNullOrWhiteSpace(replacement) && IsValidEndpoint(replacement))
+                {
+                    if (await TryConnect(replacement, "Повторное подключение без Pair"))
+                    {
+                        activeEndpoint = replacement;
+                        connected = true;
+                    }
+                }
+                else if (!string.IsNullOrWhiteSpace(replacement))
+                {
+                    WriteLog("Введён некорректный Connect endpoint: " + replacement);
+                }
+            }
+
+            if (connected)
+            {
+                d.ConnectEndpoint = activeEndpoint;
+                d.Serial = activeEndpoint;
+                d.Transport = "Wi-Fi";
+                WriteLog("Профиль обновлён. PairEndpoint и существующее доверие ADB не изменялись.");
+            }
+            else
+            {
+                WriteLog("Подключение не восстановлено. Профиль и PairEndpoint оставлены без изменений; повторное Pair не запускалось.");
             }
         }
         else
         {
             var present = devices.Any(x => x.Serial == d.Serial && x.State == "device");
             if (!present) WriteLog("USB-профиль не найден. Подключите кабель, подтвердите USB debugging на устройстве и обновите поиск.");
-            else WriteLog("USB-устройство уже подключено.");
+            else { WriteLog("USB-устройство уже подключено."); connected = true; }
         }
+
         await RefreshDevices();
-        Persist();
+        if (connected)
+        {
+            var active = devices.FirstOrDefault(x =>
+                x.State == "device" &&
+                (x.Serial.Equals(activeEndpoint, StringComparison.OrdinalIgnoreCase) ||
+                 x.Serial.Contains(activeEndpoint, StringComparison.OrdinalIgnoreCase)));
+            if (active != null)
+            {
+                d.Serial = active.Serial;
+                d.Model = active.Model;
+                d.Transport = active.Transport;
+            }
+            Persist();
+        }
+        else
+        {
+            RefreshSaved();
+        }
+    }
+
+    static bool IsValidEndpoint(string value)
+    {
+        var match = Regex.Match(value.Trim(), @"^(?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9._-]+):(\d{1,5})$");
+        return match.Success &&
+            int.TryParse(match.Groups[1].Value, out var port) &&
+            port is > 0 and <= 65535;
     }
 
     void SaveCurrent()
