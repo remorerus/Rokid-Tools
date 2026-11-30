@@ -502,7 +502,7 @@ internal sealed partial class MainForm : Form
     {
         var menu = new ContextMenuStrip();
         void Add(string caption, string action) => menu.Items.Add(caption, null, async (_, _) => await RunQuickCommand(caption, action));
-        Add("Отладка по Wi-Fi (Wireless debugging)", "android.settings.WIRELESS_DEBUGGING_SETTINGS");
+        Add("Отладка по Wi-Fi (Wireless debugging)", "__OPEN_WIRELESS_DEBUGGING__");
         Add("Параметры разработчика", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS");
         Add("Специальные возможности", "android.settings.ACCESSIBILITY_SETTINGS");
         Add("Приложения", "android.settings.MANAGE_APPLICATIONS_SETTINGS");
@@ -532,8 +532,29 @@ internal sealed partial class MainForm : Form
             return;
         }
         status.Text = "Открывается раздел: " + caption;
-        var r = await Adb("-s", d.Serial, "shell", "am", "start", "-a", action);
-        WriteLog($"Быстрая команда [{d.Serial}] {caption}: exit={r.Code}; {r.Output}");
+        (int Code, string Output) r;
+        if (action == "__OPEN_WIRELESS_DEBUGGING__")
+        {
+            // Same direct-navigation mechanism as the Rokid Tools Android app:
+            // open the Wireless Debugging tile preferences from the Developer Settings dashboard.
+            r = await Adb("-s", d.Serial, "shell", "am", "start",
+                "-a", "android.service.quicksettings.action.QS_TILE_PREFERENCES",
+                "-n", "com.android.settings/com.android.settings.Settings$DevelopmentSettingsDashboardActivity",
+                "--ecn", "android.intent.extra.COMPONENT_NAME",
+                "com.android.settings/com.android.settings.development.qstile.DevelopmentTiles$WirelessDebugging");
+            WriteLog($"Быстрая команда [{d.Serial}] {caption} — прямой переход Rokid Tools: exit={r.Code}; {r.Output}");
+            if (r.Code != 0)
+            {
+                WriteLog("Прямой переход Wireless Debugging не сработал; открываем общие параметры разработчика.");
+                r = await Adb("-s", d.Serial, "shell", "am", "start", "-a", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS");
+                WriteLog($"Резервный переход [{d.Serial}] Параметры разработчика: exit={r.Code}; {r.Output}");
+            }
+        }
+        else
+        {
+            r = await Adb("-s", d.Serial, "shell", "am", "start", "-a", action);
+            WriteLog($"Быстрая команда [{d.Serial}] {caption}: exit={r.Code}; {r.Output}");
+        }
         status.Text = r.Code == 0
             ? "Команда отправлена; проверьте, что раздел действительно открылся."
             : "Не удалось открыть раздел: " + r.Output;
