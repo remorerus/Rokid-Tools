@@ -176,6 +176,7 @@ internal sealed partial class MainForm : Form
         Button(bar, "Забыть", Forget);
         Button(bar, "Открыть экран", StartScrcpy);
         Button(bar, "Закрыть экран", () => StopScrcpy(true));
+        Button(bar, "Отладка по Wi-Fi", async () => await RunQuickCommand("Отладка по Wi-Fi (Wireless debugging)", "__OPEN_WIRELESS_DEBUGGING__"));
         Button(bar, "Быстрые команды", ShowQuickCommands);
         Button(bar, "Запустить Logcat", StartLogcat);
         Button(bar, "Остановить Logcat", () => StopLogcat(true));
