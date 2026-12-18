@@ -117,6 +117,7 @@ internal sealed partial class MainForm : Form
 
         var workspace = new SplitContainer
         {
+            Size = new Size(1200, 700),
             Dock = DockStyle.Fill,
             Orientation = Orientation.Vertical,
             SplitterWidth = 7,
@@ -129,6 +130,7 @@ internal sealed partial class MainForm : Form
 
         var left = new SplitContainer
         {
+            Size = new Size(360, 600),
             Dock = DockStyle.Fill,
             Orientation = Orientation.Horizontal,
             SplitterWidth = 7,
@@ -160,6 +162,7 @@ internal sealed partial class MainForm : Form
 
         contentAndMirror = new SplitContainer
         {
+            Size = new Size(840, 600),
             Dock = DockStyle.Fill,
             Orientation = Orientation.Vertical,
             SplitterWidth = 7,
@@ -875,7 +878,7 @@ internal sealed partial class MainForm : Form
             }
             scrcpyOriginalStyle = GetWindowLongPtr(scrcpyWindow, GWL_STYLE).ToInt64();
             AttachScrcpy();
-            contentAndMirror.Panel2Collapsed = false;\n            contentAndMirror.SplitterDistance = Math.Max(contentAndMirror.Panel1MinSize, (int)(contentAndMirror.ClientSize.Width * 0.62));
+            contentAndMirror.Panel2Collapsed = false;\n            contentAndMirror.SplitterDistance = Math.Clamp((int)(contentAndMirror.ClientSize.Width * 0.62), contentAndMirror.Panel1MinSize, Math.Max(contentAndMirror.Panel1MinSize, contentAndMirror.ClientSize.Width - contentAndMirror.Panel2MinSize - contentAndMirror.SplitterWidth));
             WriteLog("[SCRCPY] Окно встроено в правую панель RGRV101DC для " + d.Serial + ".");
             status.Text = "Экран очков открыт внутри RGRV101DC.";
         }
