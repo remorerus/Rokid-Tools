@@ -45,6 +45,7 @@ jobs:
       - name: Publish application
         shell: pwsh
         run: |
+          Write-Host "Building source commit: $(git rev-parse HEAD)"
           $ErrorActionPreference = 'Stop'
           dotnet publish device-manager/REVISION.DeviceManager.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
           if ($LASTEXITCODE -ne 0) { throw "RGRV101DC publish failed with exit code $LASTEXITCODE." }
