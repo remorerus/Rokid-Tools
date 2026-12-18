@@ -81,21 +81,32 @@ internal sealed partial class MainForm
     {
         var page = new TabPage("Файлы") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White };
         workspaceTabs.TabPages.Add(page);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(8) };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var layout = new SplitContainer
+        {
+            Size = new Size(900, 600),
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Horizontal,
+            SplitterWidth = 7,
+            Panel1MinSize = 112,
+            Panel2MinSize = 180,
+            SplitterDistance = 150,
+            BackColor = Color.FromArgb(55, 55, 55)
+        };
         page.Controls.Add(layout);
+        var controls = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(4) };
+        controls.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        controls.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        controls.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        layout.Panel1.Controls.Add(controls);
         localFilePath.Dock = DockStyle.Fill;
         localFilePath.PlaceholderText = "Локальный путь к файлу на Windows — для отправки";
-        layout.Controls.Add(localFilePath, 0, 0);
+        controls.Controls.Add(localFilePath, 0, 0);
         remoteDirectory.Dock = DockStyle.Fill;
         remoteDirectory.Text = "/sdcard/Download";
         remoteDirectory.PlaceholderText = "Папка на очках";
-        layout.Controls.Add(remoteDirectory, 0, 1);
+        controls.Controls.Add(remoteDirectory, 0, 1);
         var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true };
-        layout.Controls.Add(bar, 0, 2);
+        controls.Controls.Add(bar, 0, 2);
         Button(bar, "Выбрать файл", BrowseTransferFile);
         Button(bar, "Обновить папку", async () => await RefreshRemoteDirectory());
         Button(bar, "На уровень выше", async () => await NavigateRemoteUp());
@@ -147,7 +158,7 @@ internal sealed partial class MainForm
             if (bool.TryParse(row.Cells["IsDirectory"].Value?.ToString(), out var isDir) && !isDir)
                 remoteFilePath.Text = row.Cells["FullPath"].Value?.ToString() ?? "";
         };
-        layout.Controls.Add(remoteFilesGrid, 0, 3);
+        layout.Panel2.Controls.Add(remoteFilesGrid);
     }
 
     void BuildControlsTab()
