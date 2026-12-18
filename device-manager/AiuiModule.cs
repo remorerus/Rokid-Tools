@@ -81,14 +81,12 @@ internal sealed partial class MainForm
             Dock = DockStyle.Fill,
             Orientation = Orientation.Horizontal,
             SplitterWidth = 7,
-            Panel1MinSize = 120,
-            Panel2MinSize = 100,
             BackColor = Color.FromArgb(55, 55, 55)
         };
         agentsAndOutput.Panel1.Controls.Add(aiuiAgentsGrid);
         agentsAndOutput.Panel2.Controls.Add(aixOutput);
         root.Controls.Add(agentsAndOutput, 0, 3);
-        SetInitialSplitterDistance(agentsAndOutput, 300);
+        SetInitialSplitterDistance(agentsAndOutput, 300, 120, 100);
     }
 
     Button AddAiuiButton(FlowLayoutPanel parent, string caption, Action action)
