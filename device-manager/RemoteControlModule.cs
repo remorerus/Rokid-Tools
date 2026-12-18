@@ -12,7 +12,7 @@ internal sealed partial class MainForm
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = Color.FromArgb(17, 17, 17), Padding = new Padding(8) };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
         page.Controls.Add(root);
 
         var heading = new Label
@@ -46,7 +46,7 @@ internal sealed partial class MainForm
         AddRemotePadButton(center, "▶", 1, 2, 22, "Вправо");
         AddRemotePadButton(center, "▼", 2, 1, 20, "Вниз");
 
-        var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(8, 4, 8, 4) };
+        var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(8, 5, 8, 5) };
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         root.Controls.Add(bottom, 0, 2);
@@ -79,11 +79,12 @@ internal sealed partial class MainForm
         {
             Text = caption,
             Dock = DockStyle.Fill,
-            Margin = new Padding(6),
+            Margin = new Padding(5),
+            MinimumSize = new Size(0, 64),
             FlatStyle = FlatStyle.Flat,
             BackColor = home ? Color.FromArgb(105, 48, 48) : Color.FromArgb(42, 48, 56),
             ForeColor = Color.White,
-            Font = new Font("Segoe UI Semibold", 12),
+            Font = new Font("Segoe UI Semibold", 16),
             TabStop = false
         };
         b.FlatAppearance.BorderColor = Color.FromArgb(85, 95, 108);
