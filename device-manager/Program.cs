@@ -187,8 +187,8 @@ internal sealed partial class MainForm : Form
         Button(bar, "Новое сопряжение", PairNew);
         Button(bar, "Забыть профиль", Forget);
         Button(bar, "Открыть экран", StartScrcpy);
-        Button(bar, "Открепить зеркало", DetachScrcpy);
-        Button(bar, "Закрепить зеркало", AttachScrcpy);
+        Button(bar, "Открепить экран", DetachScrcpy);
+        Button(bar, "Закрепить экран", AttachScrcpy);
         Button(bar, "Закрыть экран", () => StopScrcpy(true));
         Button(bar, "Запустить Logcat", StartLogcat);
         Button(bar, "Остановить Logcat", () => StopLogcat(true));
