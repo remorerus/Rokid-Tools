@@ -679,14 +679,13 @@ internal sealed partial class MainForm : Form
         (int Code, string Output) r;
         if (action == "__OPEN_WIRELESS_DEBUGGING__")
         {
-            // RGRV101DC: open the Wireless debugging tile preferences directly
-            // through the Settings developer dashboard Activity. Do not fall back
-            // to the general Settings or Developer Options screens.
-            r = await Adb("-s", d.Serial, "shell", "am", "start", "-W",
-                "-a", "android.service.quicksettings.action.QS_TILE_PREFERENCES",
-                "-n", "com.android.settings/com.android.settings.Settings$DevelopmentSettingsDashboardActivity",
-                "--ecn", "android.intent.extra.COMPONENT_NAME",
-                "com.android.settings/com.android.settings.development.qstile.DevelopmentTiles$WirelessDebugging");
+            // Use the same single shell command verified from PowerShell on Rokid.
+            // Keep the QS_TILE_PREFERENCES action and both component names literal.
+            r = await Adb("-s", d.Serial, "shell",
+                "am start -a android.service.quicksettings.action.QS_TILE_PREFERENCES " +
+                "-n 'com.android.settings/com.android.settings.Settings$DevelopmentSettingsDashboardActivity' " +
+                "--ecn android.intent.extra.COMPONENT_NAME " +
+                "'com.android.settings/com.android.settings.development.qstile.DevelopmentTiles$WirelessDebugging'");
             WriteLog($"Быстрая команда [{d.Serial}] {caption} — direct Wireless debugging screen: exit={r.Code}; {r.Output}");
             if (r.Code != 0)
                 WriteLog("Не удалось открыть именно Wireless debugging. Общие параметры разработчика намеренно НЕ открываются как ложный резервный переход.");
