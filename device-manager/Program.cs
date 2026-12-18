@@ -59,7 +59,7 @@ internal sealed partial class MainForm : Form
     public MainForm()
     {
         Text = "RGRV101DC — Rokid Control Center";
-        Width = 1080; Height = 720; MinimumSize = new Size(850, 580);
+        Width = 1080; Height = 720; MinimumSize = new Size(1100, 760); WindowState = FormWindowState.Maximized;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(12, 12, 12); ForeColor = Color.White;
         Font = new Font("Segoe UI", 9F);
@@ -92,8 +92,8 @@ internal sealed partial class MainForm : Form
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), ColumnCount = 1, RowCount = 5 };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 78));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 126));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 34));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
         shellTabs.Dock = DockStyle.Fill;
         shellTabs.Appearance = TabAppearance.Normal;
@@ -149,30 +149,9 @@ internal sealed partial class MainForm : Form
         workspace.Controls.Add(workspaceTabs, 1, 0);
         screenPage = new TabPage("Экран") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White };
         workspaceTabs.TabPages.Add(screenPage);
-        var preview = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 17, 17), Padding = new Padding(6) };
-        screenPage.Controls.Add(preview);
-        var previewLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = Color.FromArgb(8, 8, 8) };
-        previewLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        previewLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        previewLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        preview.Controls.Add(previewLayout);
-        var apkBar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(2, 4, 2, 2), BackColor = Color.FromArgb(24, 24, 24) };
-        previewLayout.Controls.Add(apkBar, 0, 0);
-        apkPathBox.Width = 330; apkPathBox.Height = 28; apkPathBox.AllowDrop = true;
-        apkPathBox.BackColor = Color.FromArgb(35, 35, 35); apkPathBox.ForeColor = Color.White;
-        apkPathBox.BorderStyle = BorderStyle.FixedSingle; apkPathBox.PlaceholderText = "Путь к APK — или перетащите файл сюда";
-        apkBar.Controls.Add(apkPathBox);
-        Button(apkBar, "Обзор APK", BrowseApk);
-        Button(apkBar, "Установить", async () => await InstallApk());
-        var screenActions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Color.FromArgb(24, 24, 24), Padding = new Padding(2, 2, 2, 0) };
-        previewLayout.Controls.Add(screenActions, 0, 1);
-        Button(screenActions, "Открепить окно", DetachScrcpy);
-        Button(screenActions, "Закрепить справа", AttachScrcpy);
-        screenHost.Dock = DockStyle.Fill; screenHost.BackColor = Color.Black;
-        screenHost.AllowDrop = true;
-        previewLayout.Controls.Add(screenHost, 0, 2);
-        screenHost.DragEnter += ApkDragEnter; screenHost.DragDrop += ApkDragDrop;
-        apkPathBox.DragEnter += ApkDragEnter; apkPathBox.DragDrop += ApkDragDrop;
+        screenHost.Dock = DockStyle.Fill;
+        screenHost.BackColor = Color.Black;
+        screenPage.Controls.Add(screenHost);
         BuildAppsTab();
         BuildAiuiTab();
         BuildFilesTab();
@@ -181,7 +160,7 @@ internal sealed partial class MainForm : Form
         BuildHiRokidWorkspace(hiRokidPage);
         shellTabs.SelectedTab = managerPage;
 
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 5, 0, 0), AutoScroll = true };
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 3, 0, 0), AutoScroll = false };
         root.Controls.Add(bar, 0, 2);
         Button(bar, "Обновить устройства", async () => await RefreshDevices());
         Button(bar, "Подключить сохранённое", async () => await ConnectSaved());
@@ -189,8 +168,6 @@ internal sealed partial class MainForm : Form
         Button(bar, "Новое сопряжение", PairNew);
         Button(bar, "Забыть профиль", Forget);
         Button(bar, "Открыть экран", StartScrcpy);
-        Button(bar, "Открепить экран", DetachScrcpy);
-        Button(bar, "Закрепить экран", AttachScrcpy);
         Button(bar, "Закрыть экран", () => StopScrcpy(true));
         Button(bar, "Запустить Logcat", StartLogcat);
         Button(bar, "Остановить Logcat", () => StopLogcat(true));
@@ -833,10 +810,13 @@ internal sealed partial class MainForm : Form
             var psi = new ProcessStartInfo(exe)
             {
                 UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
                 WorkingDirectory = Path.GetDirectoryName(exe)!
             };
             psi.ArgumentList.Add("--serial"); psi.ArgumentList.Add(d.Serial);
             psi.ArgumentList.Add("--window-title"); psi.ArgumentList.Add(title);
+            psi.ArgumentList.Add("--window-borderless");
             psi.ArgumentList.Add("--no-audio");
             var p = Process.Start(psi);
             if (p == null) { WriteLog("[SCRCPY] Не удалось запустить процесс."); return; }
@@ -859,11 +839,8 @@ internal sealed partial class MainForm : Form
             for (var attempt = 0; attempt < 100 && !p.HasExited; attempt++)
             {
                 p.Refresh();
-                if (p.MainWindowHandle != IntPtr.Zero)
-                {
-                    scrcpyWindow = p.MainWindowHandle;
-                    break;
-                }
+                scrcpyWindow = FindScrcpyWindow(p.Id, title);
+                if (scrcpyWindow != IntPtr.Zero) break;
                 await Task.Delay(100);
             }
             if (scrcpyWindow == IntPtr.Zero)
@@ -887,6 +864,27 @@ internal sealed partial class MainForm : Form
         }
     }
 
+    IntPtr FindScrcpyWindow(int processId, string expectedTitle)
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((hWnd, _) =>
+        {
+            GetWindowThreadProcessId(hWnd, out uint ownerPid);
+            if (ownerPid != (uint)processId || !IsWindowVisible(hWnd)) return true;
+            var length = GetWindowTextLength(hWnd);
+            if (length <= 0) return true;
+            var title = new StringBuilder(length + 1);
+            GetWindowText(hWnd, title, title.Capacity);
+            if (string.Equals(title.ToString(), expectedTitle, StringComparison.Ordinal))
+            {
+                found = hWnd;
+                return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
     void AttachScrcpy()
     {
         if (scrcpyWindow == IntPtr.Zero || !IsWindow(scrcpyWindow)) return;
@@ -904,11 +902,13 @@ internal sealed partial class MainForm : Form
                 closingDetachedScrcpyForm = false;
             }
 
+            ShowWindow(scrcpyWindow, SW_HIDE);
             SetParent(scrcpyWindow, screenHost.Handle);
             var childStyle = (scrcpyOriginalStyle & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) | WS_CHILD | WS_VISIBLE;
             SetWindowLongPtr(scrcpyWindow, GWL_STYLE, new IntPtr(childStyle));
-            SetWindowPos(scrcpyWindow, IntPtr.Zero, 0, 0, screenHost.ClientSize.Width, screenHost.ClientSize.Height,
+            SetWindowPos(scrcpyWindow, IntPtr.Zero, 0, 0, Math.Max(1, screenHost.ClientSize.Width), Math.Max(1, screenHost.ClientSize.Height),
                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+            ShowWindow(scrcpyWindow, SW_SHOW);
             screenHost.Resize -= ScreenHostResize;
             screenHost.Resize += ScreenHostResize;
             screenHost.Invalidate();
@@ -1024,6 +1024,7 @@ internal sealed partial class MainForm : Form
         catch (Exception ex) { WriteLog("[ADB] Не удалось остановить сервер при выходе: " + ex.Message); }
     }
 
+    delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
     const int GWL_STYLE = -16;
     const long WS_CHILD = 0x40000000L;
     const long WS_POPUP = unchecked((long)0x80000000);
@@ -1037,7 +1038,21 @@ internal sealed partial class MainForm : Form
     const uint SWP_NOACTIVATE = 0x0010;
     const uint SWP_FRAMECHANGED = 0x0020;
     const uint SWP_SHOWWINDOW = 0x0040;
+    const int SW_HIDE = 0;
+    const int SW_SHOW = 5;
 
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int maxCount);
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern int GetWindowTextLength(IntPtr hWnd);
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")]
+    static extern bool ShowWindow(IntPtr hWnd, int command);
     [DllImport("user32.dll", SetLastError = true)]
     static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
