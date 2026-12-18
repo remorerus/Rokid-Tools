@@ -26,7 +26,7 @@ internal sealed partial class MainForm
             SplitterWidth = 7,
             Panel1MinSize = 128,
             Panel2MinSize = 180,
-            SplitterDistance = 176,
+            SplitterDistance = 210,
             BackColor = Color.FromArgb(55, 55, 55),
             FixedPanel = FixedPanel.None
         };
