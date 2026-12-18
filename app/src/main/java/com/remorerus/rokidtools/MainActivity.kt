@@ -55,7 +55,7 @@ class MainActivity : Activity() {
         }
         root.addView(title)
         root.addView(subtitle)
-        statusView.let { root.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 }) }
+        root.addView(statusView, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
 
         addButton(root, "Отладка по Wi-Fi (ADB)", ::openWirelessDebugging)
         addButton(root, "Системные настройки") { openSettings(Settings.ACTION_SETTINGS) }
