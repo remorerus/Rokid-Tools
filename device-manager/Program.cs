@@ -407,7 +407,7 @@ internal sealed partial class MainForm : Form
             if (!Directory.Exists(powershellWorkingDirectory))
             {
                 MessageBox.Show(this,
-                    "Папка не найдена:\\n" + powershellWorkingDirectory + "\\n\\nНажмите «Путь PowerShell» и укажите актуальную папку.",
+                    "Папка не найдена:\r\n" + powershellWorkingDirectory + "\r\n\r\nНажмите «Путь PowerShell» и укажите актуальную папку.",
                     "RGRV101DC — PowerShell", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
