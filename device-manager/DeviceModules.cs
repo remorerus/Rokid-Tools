@@ -20,6 +20,7 @@ internal sealed partial class MainForm
         workspaceTabs.TabPages.Add(page);
         var layout = new SplitContainer
         {
+            Size = new Size(900, 600),
             Dock = DockStyle.Fill,
             Orientation = Orientation.Horizontal,
             SplitterWidth = 7,
