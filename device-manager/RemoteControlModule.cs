@@ -9,8 +9,9 @@ internal sealed partial class MainForm
         var page = new TabPage("Пульт") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White, Padding = new Padding(12) };
         workspaceTabs.TabPages.Add(page);
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = Color.FromArgb(17, 17, 17), Padding = new Padding(8) };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, BackColor = Color.FromArgb(17, 17, 17), Padding = new Padding(8) };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
         page.Controls.Add(root);
@@ -25,6 +26,50 @@ internal sealed partial class MainForm
         };
         root.Controls.Add(heading, 0, 0);
 
+        var scaleBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Color.FromArgb(17, 17, 17),
+            Padding = new Padding(8, 3, 8, 0),
+            Anchor = AnchorStyles.None
+        };
+        var scaleCaption = new Label
+        {
+            Text = "Размер кнопок:",
+            AutoSize = true,
+            ForeColor = Color.Gainsboro,
+            Font = new Font("Segoe UI", 9.5f),
+            Margin = new Padding(0, 7, 8, 0)
+        };
+        var scaleValue = new Label
+        {
+            Text = remoteControlScalePercent + "%",
+            AutoSize = true,
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI Semibold", 9.5f),
+            Margin = new Padding(8, 7, 0, 0),
+            MinimumSize = new Size(42, 20)
+        };
+        var scale = new TrackBar
+        {
+            Minimum = 100,
+            Maximum = 160,
+            Value = Math.Clamp(remoteControlScalePercent, 100, 160),
+            TickFrequency = 10,
+            SmallChange = 5,
+            LargeChange = 10,
+            Width = 250,
+            Height = 34,
+            AutoSize = false,
+            Margin = new Padding(0, 0, 0, 0)
+        };
+        scaleBar.Controls.Add(scaleCaption);
+        scaleBar.Controls.Add(scale);
+        scaleBar.Controls.Add(scaleValue);
+        root.Controls.Add(scaleBar, 0, 1);
+
         var center = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -38,7 +83,7 @@ internal sealed partial class MainForm
             center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.333f));
             center.RowStyles.Add(new RowStyle(SizeType.Percent, 33.333f));
         }
-        root.Controls.Add(center, 0, 1);
+        root.Controls.Add(center, 0, 2);
 
         AddRemotePadButton(center, "▲", 0, 1, 19, "Вверх");
         AddRemotePadButton(center, "◀", 1, 0, 21, "Влево");
@@ -49,9 +94,50 @@ internal sealed partial class MainForm
         var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(8, 5, 8, 5) };
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        root.Controls.Add(bottom, 0, 2);
+        root.Controls.Add(bottom, 0, 3);
         AddRemoteActionButton(bottom, "⌂  Закрыть", 3, 0, true);
         AddRemoteActionButton(bottom, "↶  Назад", 4, 1, false);
+
+        scale.ValueChanged += (_, _) =>
+        {
+            remoteControlScalePercent = scale.Value;
+            scaleValue.Text = remoteControlScalePercent + "%";
+            ApplyRemoteControlScale(root, bottom);
+            try { SaveAppSettings(); }
+            catch (Exception ex) { WriteLog("[Пульт] Не удалось сохранить масштаб: " + ex.Message); }
+        };
+        ApplyRemoteControlScale(root, bottom);
+    }
+
+    void ApplyRemoteControlScale(TableLayoutPanel root, TableLayoutPanel bottom)
+    {
+        var factor = remoteControlScalePercent / 100f;
+        root.RowStyles[3].Height = 88f * factor;
+        foreach (Control control in bottom.Controls)
+        {
+            if (control is not Button button) continue;
+            button.MinimumSize = new Size(0, (int)Math.Round(64 * factor));
+            button.Font = new Font("Segoe UI Semibold", 16f * factor);
+            button.Margin = new Padding((int)Math.Round(5 * factor));
+        }
+
+        var center = root.GetControlFromPosition(0, 2) as TableLayoutPanel;
+        if (center == null) return;
+        foreach (Control control in center.Controls)
+        {
+            if (control is not Button button) continue;
+            var baseSize = button.AccessibleName == "OK" ? 17f : button.AccessibleName switch
+            {
+                "Вверх" => 19f,
+                "Вниз" => 20f,
+                "Влево" => 21f,
+                "Вправо" => 22f,
+                _ => 20f
+            };
+            button.Font = new Font("Segoe UI Semibold", baseSize * factor);
+            var margin = (int)Math.Round(7 * factor);
+            button.Margin = new Padding(margin);
+        }
     }
 
     void AddRemotePadButton(TableLayoutPanel host, string caption, int row, int column, int keyCode, string accessibleName, bool primary = false)
