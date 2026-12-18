@@ -99,7 +99,7 @@ class MainActivity : Activity() {
             isFocusable = true
             isFocusableInTouchMode = false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                isDefaultFocusHighlightEnabled = false
+                setDefaultFocusHighlightEnabled(false)
             }
             // Никакой системной серой заливки: рамка отображается только у пункта
             // с текущим фокусом (в том числе при навигации джойстиком).
