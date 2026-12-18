@@ -80,8 +80,8 @@ internal sealed partial class MainForm : Form
             StopLogcat(false);
             StopScrcpy(false);
             CloseDetachedScrcpyWindow();
-            // The device manager owns the ADB session it starts; stop the server on exit.
-            _ = Adb("kill-server");
+            // Stop the shared ADB server explicitly before the process exits.
+            StopAdbServerOnExit();
         };
     }
 
@@ -918,6 +918,27 @@ internal sealed partial class MainForm : Form
         catch (Exception ex) { if (writeStatus) WriteLog("[SCRCPY] Ошибка остановки: " + ex.Message); }
         CloseDetachedScrcpyWindow();
         if (writeStatus) { WriteLog("[SCRCPY] Остановка запрошена."); status.Text = "Экран закрыт."; }
+    }
+
+    void StopAdbServerOnExit()
+    {
+        if (!File.Exists(adb)) return;
+        try
+        {
+            var psi = new ProcessStartInfo(adb) { UseShellExecute = false, CreateNoWindow = true };
+            psi.ArgumentList.Add("kill-server");
+            using var process = Process.Start(psi);
+            if (process != null && !process.WaitForExit(5000))
+            {
+                process.Kill(true);
+                WriteLog("[ADB] Остановка сервера ADB принудительно завершена по тайм-ауту.");
+            }
+            else
+            {
+                WriteLog("[ADB] Сервер ADB остановлен при закрытии RGRV101DC.");
+            }
+        }
+        catch (Exception ex) { WriteLog("[ADB] Не удалось остановить сервер при выходе: " + ex.Message); }
     }
 
     const int GWL_STYLE = -16;
