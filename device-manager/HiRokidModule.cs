@@ -385,7 +385,7 @@ internal sealed partial class MainForm
     Control BuildHiMedia()
     {
         var p = HiPanel();
-        hiMediaStatus.Dock = DockStyle.Top; hiMediaStatus.Height = 38;
+        hiMediaStatus.Dock = DockStyle.Fill;
         hiMediaStatus.ForeColor = Color.Gainsboro; hiMediaStatus.Text = "Файлы ищутся непосредственно в доступных каталогах очков. Облачная медиатека телефона здесь не подменяется.";
         hiMediaList.Dock = DockStyle.Fill; hiMediaList.BackColor = Color.FromArgb(5, 5, 5);
         hiMediaList.ForeColor = Color.Gainsboro; hiMediaList.BorderStyle = BorderStyle.FixedSingle;
@@ -393,7 +393,24 @@ internal sealed partial class MainForm
         HiButton(bar, "Найти фото, видео и аудио на очках", async () => await ScanHiMedia());
         HiButton(bar, "Забрать выбранный файл на ПК", async () => await PullHiMedia());
         HiButton(bar, "Отправить файл с ПК на очки", async () => await PushHiMedia());
-        p.Controls.Add(hiMediaList); p.Controls.Add(bar); p.Controls.Add(hiMediaStatus);
+        var mediaControls = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(4) };
+        mediaControls.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        mediaControls.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        mediaControls.Controls.Add(bar, 0, 0);
+        mediaControls.Controls.Add(hiMediaStatus, 0, 1);
+        var mediaSplit = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Horizontal,
+            SplitterWidth = 7,
+            Panel1MinSize = 80,
+            Panel2MinSize = 120,
+            SplitterDistance = 130,
+            BackColor = Color.FromArgb(55, 55, 55)
+        };
+        mediaSplit.Panel1.Controls.Add(mediaControls);
+        mediaSplit.Panel2.Controls.Add(hiMediaList);
+        p.Controls.Add(mediaSplit);
         return p;
     }
 
