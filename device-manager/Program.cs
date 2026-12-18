@@ -40,7 +40,7 @@ internal sealed partial class MainForm : Form
     readonly Label status = new();
     readonly string adb;
     string powershellWorkingDirectory = @"C:\platform-tools";
-    int remoteControlScalePercent = 125;
+    int remoteControlScalePercent = 110;
     Process? logcatProcess;
     Process? scrcpyProcess;
     IntPtr scrcpyWindow = IntPtr.Zero;
