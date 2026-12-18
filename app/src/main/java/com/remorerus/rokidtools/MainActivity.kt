@@ -55,10 +55,11 @@ class MainActivity : Activity() {
         }
         root.addView(title)
         root.addView(subtitle)
-        root.addView(statusView, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+        statusView.let { root.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 }) }
 
-        addButton(root, "Обновить состояние", ::refreshStatus)
         addButton(root, "Отладка по Wi-Fi (ADB)", ::openWirelessDebugging)
+        addButton(root, "Системные настройки") { openSettings(Settings.ACTION_SETTINGS) }
+        addButton(root, "Обновить состояние", ::refreshStatus)
         addButton(root, "Параметры разработчика") { openSettings(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS) }
         addButton(root, "Специальные возможности") { openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
         addButton(root, "Приложения") { openSettings(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS) }
