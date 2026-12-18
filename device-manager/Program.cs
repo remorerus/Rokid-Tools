@@ -877,8 +877,6 @@ internal sealed partial class MainForm : Form
             var psi = new ProcessStartInfo(exe)
             {
                 UseShellExecute = false,
-                CreateNoWindow = true,
-                WindowStyle = ProcessWindowStyle.Hidden,
                 WorkingDirectory = Path.GetDirectoryName(exe)!
             };
             psi.ArgumentList.Add("--serial"); psi.ArgumentList.Add(d.Serial);
@@ -905,8 +903,11 @@ internal sealed partial class MainForm : Form
             for (var attempt = 0; attempt < 100 && !p.HasExited; attempt++)
             {
                 p.Refresh();
-                scrcpyWindow = FindScrcpyWindow(p.Id, title);
-                if (scrcpyWindow != IntPtr.Zero) break;
+                if (p.MainWindowHandle != IntPtr.Zero)
+                {
+                    scrcpyWindow = p.MainWindowHandle;
+                    break;
+                }
                 await Task.Delay(100);
             }
             if (scrcpyWindow == IntPtr.Zero)
