@@ -53,8 +53,8 @@ internal sealed partial class MainForm : Form
     readonly TabControl shellTabs = new();
     TabPage? hiRokidPage;
     readonly Panel screenHost = new();
+    SplitContainer? contentAndMirror;
     readonly TextBox apkPathBox = new();
-    TabPage? screenPage;
 
     public MainForm()
     {
@@ -158,7 +158,7 @@ internal sealed partial class MainForm : Form
         savedList.ForeColor = Color.White; savedList.BorderStyle = BorderStyle.None;
         ((Panel)savedBox.Tag!).Controls.Add(savedList);
 
-        var contentAndMirror = new SplitContainer
+        contentAndMirror = new SplitContainer
         {
             Dock = DockStyle.Fill,
             Orientation = Orientation.Vertical,
@@ -911,21 +911,10 @@ internal sealed partial class MainForm : Form
 
     void AttachScrcpy()
     {
-        if (scrcpyWindow == IntPtr.Zero || !IsWindow(scrcpyWindow)) return;
+        if (scrcpyWindow == IntPtr.Zero || !IsWindow(scrcpyWindow) || contentAndMirror == null) return;
         movingScrcpyWindow = true;
         try
         {
-            if (detachedScrcpyForm != null)
-            {
-                var form = detachedScrcpyForm;
-                detachedScrcpyForm = null;
-                detachedScrcpyHost = null;
-                closingDetachedScrcpyForm = true;
-                form.Close();
-                form.Dispose();
-                closingDetachedScrcpyForm = false;
-            }
-
             ShowWindow(scrcpyWindow, SW_HIDE);
             SetParent(scrcpyWindow, screenHost.Handle);
             var childStyle = (scrcpyOriginalStyle & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) | WS_CHILD | WS_VISIBLE;
@@ -935,8 +924,11 @@ internal sealed partial class MainForm : Form
             ShowWindow(scrcpyWindow, SW_SHOW);
             screenHost.Resize -= ScreenHostResize;
             screenHost.Resize += ScreenHostResize;
+            contentAndMirror.Panel2Collapsed = false;
+            contentAndMirror.SplitterDistance = Math.Max(contentAndMirror.Panel1MinSize, (int)(contentAndMirror.ClientSize.Width * 0.62));
             screenHost.Invalidate();
-            WriteLog("[SCRCPY] Закреплён в правой панели.");
+            WriteLog("[SCRCPY] Закреплён справа внутри RGRV101DC; заголовок скрыт.");
+            status.Text = "Экран закреплён справа в RGRV101DC.";
         }
         finally { movingScrcpyWindow = false; }
     }
@@ -948,50 +940,23 @@ internal sealed partial class MainForm : Form
             status.Text = "Сначала откройте экран очков.";
             return;
         }
-        if (detachedScrcpyForm != null)
-        {
-            detachedScrcpyForm.Activate();
-            return;
-        }
 
         movingScrcpyWindow = true;
         try
         {
-            var detached = new Form
-            {
-                Text = "scrcpy — экран Rokid",
-                StartPosition = FormStartPosition.CenterScreen,
-                Size = new Size(Math.Max(520, screenHost.Width + 40), Math.Max(650, screenHost.Height + 80)),
-                MinimumSize = new Size(420, 360),
-                FormBorderStyle = FormBorderStyle.Sizable,
-                MinimizeBox = true,
-                MaximizeBox = true,
-                BackColor = Color.Black
-            };
-            var host = new Panel { Dock = DockStyle.Fill, BackColor = Color.Black };
-            detached.Controls.Add(host);
-            detachedScrcpyForm = detached;
-            detachedScrcpyHost = host;
-            detached.FormClosing += (_, e) =>
-            {
-                if (closingDetachedScrcpyForm) return;
-                e.Cancel = true;
-                StopScrcpy(true);
-            };
-            detached.Show(this);
-            SetParent(scrcpyWindow, host.Handle);
-            var childStyle = (scrcpyOriginalStyle & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) | WS_CHILD | WS_VISIBLE;
-            SetWindowLongPtr(scrcpyWindow, GWL_STYLE, new IntPtr(childStyle));
-            SetWindowPos(scrcpyWindow, IntPtr.Zero, 0, 0, host.ClientSize.Width, host.ClientSize.Height,
-                SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-            host.Resize += (_, _) => ResizeScrcpyTo(host);
-            WriteLog("[SCRCPY] Откреплён в отдельное стандартное окно Windows с заголовком и кнопками управления.");
-            status.Text = "scrcpy откреплён в отдельное окно.";
-        }
-        catch (Exception ex)
-        {
-            WriteLog("[SCRCPY] Ошибка открепления: " + ex.Message);
-            status.Text = "Не удалось открепить scrcpy.";
+            var rect = new RECT();
+            GetWindowRect(scrcpyWindow, out rect);
+            var width = Math.Max(520, rect.Right - rect.Left);
+            var height = Math.Max(360, rect.Bottom - rect.Top);
+            ShowWindow(scrcpyWindow, SW_HIDE);
+            SetParent(scrcpyWindow, IntPtr.Zero);
+            SetWindowLongPtr(scrcpyWindow, GWL_STYLE, new IntPtr(WS_OVERLAPPEDWINDOW | WS_VISIBLE));
+            SetWindowPos(scrcpyWindow, IntPtr.Zero, Math.Max(40, rect.Left), Math.Max(40, rect.Top), width, height,
+                SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+            ShowWindow(scrcpyWindow, SW_SHOW);
+            if (contentAndMirror != null) contentAndMirror.Panel2Collapsed = true;
+            WriteLog("[SCRCPY] Откреплён как самостоятельное окно Windows с заголовком; процесс зеркалирования сохранён.");
+            status.Text = "Экран откреплён. RGRV101DC вернулся к прежней компоновке.";
         }
         finally { movingScrcpyWindow = false; }
     }
@@ -1024,7 +989,8 @@ internal sealed partial class MainForm : Form
         try { if (p != null && !p.HasExited) p.Kill(true); p?.Dispose(); }
         catch (Exception ex) { if (writeStatus) WriteLog("[SCRCPY] Ошибка остановки: " + ex.Message); }
         CloseDetachedScrcpyWindow();
-        if (writeStatus) { WriteLog("[SCRCPY] Остановка запрошена."); status.Text = "Экран закрыт."; }
+        if (contentAndMirror != null) contentAndMirror.Panel2Collapsed = true;
+        if (writeStatus) { WriteLog("[SCRCPY] Остановка запрошена."); status.Text = "Экран закрыт; исходная компоновка восстановлена."; }
     }
 
     void StopAdbServerOnExit()
@@ -1058,6 +1024,7 @@ internal sealed partial class MainForm : Form
     const long WS_MINIMIZEBOX = 0x00020000L;
     const long WS_MAXIMIZEBOX = 0x00010000L;
     const long WS_VISIBLE = 0x10000000L;
+    const long WS_OVERLAPPEDWINDOW = 0x00CF0000L;
     const uint SWP_NOZORDER = 0x0004;
     const uint SWP_NOACTIVATE = 0x0010;
     const uint SWP_FRAMECHANGED = 0x0020;
@@ -1083,6 +1050,10 @@ internal sealed partial class MainForm : Form
     static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
     static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+    [StructLayout(LayoutKind.Sequential)]
+    struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll", SetLastError = true)]
     static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
     [DllImport("user32.dll")]
