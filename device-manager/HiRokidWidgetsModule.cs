@@ -61,7 +61,6 @@ internal sealed partial class MainForm
         hiWidgetsStatus.ForeColor = Color.Silver;
         hiWidgetsStatus.TextAlign = ContentAlignment.MiddleLeft;
         root.Controls.Add(hiWidgetsStatus, 0, 2);
-        root.SetColumnSpan(hiWidgetsStatus, 2);
         RefreshHiWidgets();
     }
 
