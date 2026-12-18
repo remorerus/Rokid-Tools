@@ -15,12 +15,11 @@ internal sealed partial class MainForm
     {
         var page = new TabPage("AIUI-агенты") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White };
         workspaceTabs.TabPages.Add(page);
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), ColumnCount = 1, RowCount = 5 };
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), ColumnCount = 1, RowCount = 4 };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 52));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 48));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         page.Controls.Add(root);
 
         root.Controls.Add(new Label
@@ -62,13 +61,11 @@ internal sealed partial class MainForm
         aiuiAgentsGrid.Columns.Add("id", "Agent ID");
         aiuiAgentsGrid.Columns.Add("version", "Версия");
         aiuiAgentsGrid.Columns.Add("state", "Состояние");
-        root.Controls.Add(aiuiAgentsGrid, 0, 2);
-
         aiuiStatus.Dock = DockStyle.Fill;
         aiuiStatus.ForeColor = Color.Silver;
         aiuiStatus.Text = "AIX CLI ещё не запускалась. Выберите подключённые очки слева.";
         aiuiStatus.TextAlign = ContentAlignment.MiddleLeft;
-        root.Controls.Add(aiuiStatus, 0, 3);
+        root.Controls.Add(aiuiStatus, 0, 2);
 
         aixOutput.Dock = DockStyle.Fill;
         aixOutput.Multiline = true;
@@ -79,7 +76,19 @@ internal sealed partial class MainForm
         aixOutput.ForeColor = Color.Gainsboro;
         aixOutput.Font = new Font("Consolas", 9);
         aixOutput.BorderStyle = BorderStyle.None;
-        root.Controls.Add(aixOutput, 0, 4);
+        var agentsAndOutput = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Horizontal,
+            SplitterWidth = 7,
+            Panel1MinSize = 120,
+            Panel2MinSize = 100,
+            SplitterDistance = 300,
+            BackColor = Color.FromArgb(55, 55, 55)
+        };
+        agentsAndOutput.Panel1.Controls.Add(aiuiAgentsGrid);
+        agentsAndOutput.Panel2.Controls.Add(aixOutput);
+        root.Controls.Add(agentsAndOutput, 0, 3);
     }
 
     Button AddAiuiButton(FlowLayoutPanel parent, string caption, Action action)
