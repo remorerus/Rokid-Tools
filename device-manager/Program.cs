@@ -87,6 +87,31 @@ internal sealed partial class MainForm : Form
         };
     }
 
+    void SetInitialSplitterDistance(SplitContainer split, int desiredDistance)
+    {
+        void ApplyDistance()
+        {
+            var available = (split.Orientation == Orientation.Vertical ? split.ClientSize.Width : split.ClientSize.Height)
+                - split.SplitterWidth;
+            var maximum = available - split.Panel2MinSize;
+            if (maximum < split.Panel1MinSize) return;
+            split.SplitterDistance = Math.Clamp(desiredDistance, split.Panel1MinSize, maximum);
+            split.SizeChanged -= OnSizeChanged;
+            split.HandleCreated -= OnHandleCreated;
+        }
+
+        void OnSizeChanged(object? sender, EventArgs e) => ApplyDistance();
+        void OnHandleCreated(object? sender, EventArgs e)
+        {
+            if (split.IsHandleCreated)
+                split.BeginInvoke((Action)ApplyDistance);
+        }
+
+        split.SizeChanged += OnSizeChanged;
+        split.HandleCreated += OnHandleCreated;
+        if (split.IsHandleCreated) split.BeginInvoke((Action)ApplyDistance);
+    }
+
     void BuildUi()
     {
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(10), ColumnCount = 1, RowCount = 5 };
