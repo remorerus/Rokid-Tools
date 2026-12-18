@@ -50,12 +50,12 @@ internal sealed partial class MainForm
             SplitterWidth = 7,
             Panel1MinSize = 150,
             Panel2MinSize = 240,
-            SplitterDistance = 300,
             BackColor = Color.FromArgb(55, 55, 55)
         };
         widgetsSplit.Panel1.Controls.Add(hiWidgetsList);
         widgetsSplit.Panel2.Controls.Add(hiWidgetViewHost);
         root.Controls.Add(widgetsSplit, 0, 1);
+        SetInitialSplitterDistance(widgetsSplit, 300);
 
         hiWidgetsStatus.Dock = DockStyle.Fill;
         hiWidgetsStatus.ForeColor = Color.Silver;
