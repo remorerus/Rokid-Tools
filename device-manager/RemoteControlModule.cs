@@ -126,14 +126,7 @@ internal sealed partial class MainForm
         foreach (Control control in center.Controls)
         {
             if (control is not Button button) continue;
-            var baseSize = button.AccessibleName == "OK" ? 17f : button.AccessibleName switch
-            {
-                "Вверх" => 19f,
-                "Вниз" => 20f,
-                "Влево" => 21f,
-                "Вправо" => 22f,
-                _ => 20f
-            };
+            var baseSize = button.AccessibleName == "OK" ? 23f : 25f;
             button.Font = new Font("Segoe UI Semibold", baseSize * factor);
             var margin = (int)Math.Round(7 * factor);
             button.Margin = new Padding(margin);
