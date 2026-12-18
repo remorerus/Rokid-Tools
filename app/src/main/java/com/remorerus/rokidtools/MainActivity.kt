@@ -103,6 +103,9 @@ class MainActivity : Activity() {
 
     private fun openWirelessDebugging() {
         try {
+            // Проверенный на Rokid маршрут: открыть настройки именно плитки Wireless Debugging.
+            // Не заменять на ACTION_APPLICATION_DEVELOPMENT_SETTINGS: он ведёт лишь в общий раздел.
+            // Символы $ в именах системных компонентов должны оставаться буквальными.
             val intent = Intent("android.service.quicksettings.action.QS_TILE_PREFERENCES").apply {
                 component = ComponentName(
                     "com.android.settings",
@@ -118,11 +121,13 @@ class MainActivity : Activity() {
             }
             startActivity(intent)
         } catch (e: Exception) {
-            Toast.makeText(this, "Прямой переход недоступен: ${e.message}", Toast.LENGTH_LONG).show()
-            openSettings(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            Toast.makeText(
+                this,
+                "Не удалось открыть страницу Wireless Debugging: \${e.message}",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
-
     private fun refreshStatus() {
         val lines = listOf(
             "Устройство: ${Build.MODEL}",
