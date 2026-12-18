@@ -3,7 +3,7 @@
     <application
         android:allowBackup="false"
         android:label="Rokid Tools"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@style/RokidToolsTheme"
         android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
