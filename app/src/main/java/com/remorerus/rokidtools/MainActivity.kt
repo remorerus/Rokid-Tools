@@ -31,12 +31,12 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(18, 16, 18, 20)
-            setBackgroundColor(0xFFF4F6F8.toInt())
+            setBackgroundColor(0xFF000000.toInt())
         }
         val title = TextView(this).apply {
             text = "ROKID TOOLS"
             textSize = 23f
-            setTextColor(0xFF17212B.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
             setPadding(4, 8, 4, 4)
         }
@@ -44,14 +44,14 @@ class MainActivity : Activity() {
             text = "Утилиты и диагностика Rokid RG"
             textSize = 13f
             gravity = Gravity.CENTER
-            setTextColor(0xFF52616B.toInt())
+            setTextColor(0xFFB8EFFF.toInt())
             setPadding(4, 0, 4, 14)
         }
         statusView = TextView(this).apply {
             textSize = 13f
-            setTextColor(0xFF17212B.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
             setPadding(12, 12, 12, 12)
-            setBackgroundColor(0xFFE5EBF0.toInt())
+            setBackgroundColor(0xFF000000.toInt())
         }
         root.addView(title)
         root.addView(subtitle)
@@ -81,17 +81,43 @@ class MainActivity : Activity() {
     }
 
     private fun addButton(parent: LinearLayout, label: String, action: () -> Unit) {
-        val button = Button(this).apply {
+        val button = TextView(this).apply {
             text = label
-            isAllCaps = false
-            textSize = 14f
+            textSize = 16f
+            setTextColor(0xFFFFFFFF.toInt())
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            minHeight = dp(52)
+            isClickable = true
+            isFocusable = true
+            isFocusableInTouchMode = false
+            // Никакой системной серой заливки: рамка отображается только у пункта
+            // с текущим фокусом (в том числе при навигации джойстиком).
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF000000.toInt())
+                cornerRadius = dp(5).toFloat()
+            }
+            setOnFocusChangeListener { view, hasFocus ->
+                val outline = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFF000000.toInt())
+                    cornerRadius = dp(5).toFloat()
+                    if (hasFocus) {
+                        setStroke(dp(2), 0xFF00E5FF.toInt())
+                    }
+                }
+                view.background = outline
+                setTextColor(if (hasFocus) 0xFF00E5FF.toInt() else 0xFFFFFFFF.toInt())
+            }
             setOnClickListener { action() }
         }
         parent.addView(button, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = 5 })
+        ).apply { bottomMargin = dp(7) })
     }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     private fun openSettings(action: String) {
         try {
