@@ -39,6 +39,7 @@ internal sealed partial class MainForm : Form
     readonly TextBox log = new();
     readonly Label status = new();
     readonly string adb;
+    string powershellWorkingDirectory = @"C:\platform-tools";
     Process? logcatProcess;
     Process? scrcpyProcess;
     IntPtr scrcpyWindow = IntPtr.Zero;
@@ -63,6 +64,7 @@ internal sealed partial class MainForm : Form
         BackColor = Color.FromArgb(12, 12, 12); ForeColor = Color.White;
         Font = new Font("Segoe UI", 9F);
         Directory.CreateDirectory(dataDir);
+        LoadAppSettings();
         var legacyDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "REVision", "DeviceManager");
         var legacyProfiles = Path.Combine(legacyDataDir, "devices.json");
         var currentProfiles = Path.Combine(dataDir, "devices.json");
@@ -198,6 +200,8 @@ internal sealed partial class MainForm : Form
         Button(bar, "Экспорт JSON", ExportJson);
         Button(bar, "Быстрые команды", ShowQuickCommands);
         Button(bar, "Системные настройки", async () => await RunQuickCommand("Системные настройки", "android.settings.SETTINGS"));
+        Button(bar, "PowerShell", OpenPowerShell);
+        Button(bar, "Путь PowerShell", ChoosePowerShellDirectory);
 
         var logSection = Section("Консоль и журнал работы");
         root.Controls.Add(logSection, 0, 3);
@@ -369,6 +373,83 @@ internal sealed partial class MainForm : Form
             if (m.Count > 0 && !found.Contains(m[m.Count - 1].Value, StringComparer.OrdinalIgnoreCase)) found.Add(m[m.Count - 1].Value);
         }
         return found;
+    }
+
+    void LoadAppSettings()
+    {
+        try
+        {
+            var path = Path.Combine(dataDir, "settings.json");
+            if (!File.Exists(path)) return;
+            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            if (document.RootElement.TryGetProperty("powershellWorkingDirectory", out var value))
+            {
+                var candidate = value.GetString();
+                if (!string.IsNullOrWhiteSpace(candidate)) powershellWorkingDirectory = candidate;
+            }
+        }
+        catch { powershellWorkingDirectory = @"C:\platform-tools"; }
+    }
+
+    void SaveAppSettings()
+    {
+        var path = Path.Combine(dataDir, "settings.json");
+        var tmp = path + ".tmp";
+        var settings = new { powershellWorkingDirectory };
+        File.WriteAllText(tmp, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(tmp, path, true);
+    }
+
+    void OpenPowerShell()
+    {
+        try
+        {
+            if (!Directory.Exists(powershellWorkingDirectory))
+            {
+                MessageBox.Show(this,
+                    "Папка не найдена:\\n" + powershellWorkingDirectory + "\\n\\nНажмите «Путь PowerShell» и укажите актуальную папку.",
+                    "RGRV101DC — PowerShell", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            var psi = new ProcessStartInfo("powershell.exe")
+            {
+                UseShellExecute = true,
+                WorkingDirectory = powershellWorkingDirectory
+            };
+            psi.ArgumentList.Add("-NoLogo");
+            psi.ArgumentList.Add("-NoExit");
+            Process.Start(psi);
+            WriteLog("[PowerShell] Открыто окно в папке: " + powershellWorkingDirectory);
+        }
+        catch (Exception ex)
+        {
+            WriteLog("[PowerShell] Ошибка запуска: " + ex.Message);
+            MessageBox.Show(this, ex.Message, "Не удалось открыть PowerShell", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    void ChoosePowerShellDirectory()
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Выберите папку, в которой должно открываться окно PowerShell.",
+            UseDescriptionForTitle = true,
+            SelectedPath = Directory.Exists(powershellWorkingDirectory) ? powershellWorkingDirectory : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath)) return;
+        powershellWorkingDirectory = Path.GetFullPath(dialog.SelectedPath);
+        try
+        {
+            SaveAppSettings();
+            WriteLog("[PowerShell] Рабочая папка сохранена: " + powershellWorkingDirectory);
+            status.Text = "Путь PowerShell сохранён: " + powershellWorkingDirectory;
+        }
+        catch (Exception ex)
+        {
+            WriteLog("[PowerShell] Не удалось сохранить путь: " + ex.Message);
+            MessageBox.Show(this, ex.Message, "Ошибка сохранения пути", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     void LoadSaved()
