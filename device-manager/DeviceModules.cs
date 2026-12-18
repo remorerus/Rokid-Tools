@@ -18,12 +18,25 @@ internal sealed partial class MainForm
     {
         var page = new TabPage("Приложения") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White };
         workspaceTabs.TabPages.Add(page);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(8) };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(8) };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         page.Controls.Add(layout);
+
+        var apkBar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true };
+        layout.Controls.Add(apkBar, 0, 0);
+        apkPathBox.Width = 420; apkPathBox.Height = 28; apkPathBox.AllowDrop = true;
+        apkPathBox.BackColor = Color.FromArgb(35, 35, 35); apkPathBox.ForeColor = Color.White;
+        apkPathBox.BorderStyle = BorderStyle.FixedSingle;
+        apkPathBox.PlaceholderText = "Путь к APK — или перетащите файл сюда";
+        apkBar.Controls.Add(apkPathBox);
+        Button(apkBar, "Обзор APK", BrowseApk);
+        Button(apkBar, "Установить APK", async () => await InstallApk());
+        apkPathBox.DragEnter += ApkDragEnter; apkPathBox.DragDrop += ApkDragDrop;
+
         var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true };
-        layout.Controls.Add(bar, 0, 0);
+        layout.Controls.Add(bar, 0, 1);
         packageSearch.Width = 220;
         packageSearch.PlaceholderText = "Фильтр по имени пакета";
         packageSearch.TextChanged += (_, _) => RenderPackages();
