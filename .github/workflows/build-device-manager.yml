@@ -25,11 +25,17 @@ jobs:
       - name: Download scrcpy for Windows
         shell: pwsh
         run: |
-          $release = Invoke-RestMethod "https://api.github.com/repos/Genymobile/scrcpy/releases/latest"
-          $asset = $release.assets | Where-Object { $_.name -match 'win64.*\.zip$' } | Select-Object -First 1
-          if (-not $asset) { throw "Не найден официальный Windows x64 архив scrcpy в последнем релизе." }
-          Invoke-WebRequest $asset.browser_download_url -OutFile "$env:RUNNER_TEMP\scrcpy.zip"
-          Expand-Archive "$env:RUNNER_TEMP\scrcpy.zip" "$env:RUNNER_TEMP\scrcpy" -Force
+          # Pin the official x64 release: avoid GitHub API rate limits on hosted runners.
+          $scrcpyVersion = "3.3.4"
+          $scrcpyUrl = "https://github.com/Genymobile/scrcpy/releases/download/v$scrcpyVersion/scrcpy-win64-v$scrcpyVersion.zip"
+          $expectedSha256 = "d8a155b7c180b7ca4cdadd40712b8750b63f3aab48cb5b8a2a39ac2d0d4c5d38"
+          $archive = "$env:RUNNER_TEMP\scrcpy.zip"
+          Invoke-WebRequest $scrcpyUrl -OutFile $archive
+          $actualSha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha256 -ne $expectedSha256) {
+            throw "scrcpy archive SHA-256 mismatch: expected $expectedSha256, got $actualSha256"
+          }
+          Expand-Archive $archive "$env:RUNNER_TEMP\scrcpy" -Force
           $exe = Get-ChildItem "$env:RUNNER_TEMP\scrcpy" -Filter scrcpy.exe -Recurse | Select-Object -First 1
           if (-not $exe) { throw "scrcpy.exe отсутствует в загруженном архиве." }
           "SCRCPY_DIR=$($exe.Directory.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
