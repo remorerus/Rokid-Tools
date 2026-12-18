@@ -59,7 +59,7 @@ internal sealed partial class MainForm : Form
     public MainForm()
     {
         Text = "RGRV101DC — Rokid Control Center";
-        Width = 1080; Height = 720; MinimumSize = new Size(1100, 760); WindowState = FormWindowState.Maximized;
+        Width = 1180; Height = 820; MinimumSize = new Size(1100, 760); WindowState = FormWindowState.Normal;
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(12, 12, 12); ForeColor = Color.White;
         Font = new Font("Segoe UI", 9F);
