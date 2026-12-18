@@ -22,9 +22,7 @@ internal sealed partial class MainForm
     void BuildHiWidgetsPage(TabPage page)
     {
         page.Padding = new Padding(8);
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 17, 17), ColumnCount = 2, RowCount = 3, Padding = new Padding(8) };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 17, 17), ColumnCount = 1, RowCount = 3, Padding = new Padding(8) };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
@@ -37,17 +35,27 @@ internal sealed partial class MainForm
         HiButton(actions, "Очистить панель", CloseHiWidget);
         HiButton(actions, "Удалить выбранный", UninstallSelectedHiWidget);
         root.Controls.Add(actions, 0, 0);
-        root.SetColumnSpan(actions, 2);
 
         hiWidgetsList.Dock = DockStyle.Fill;
         hiWidgetsList.BackColor = Color.FromArgb(5, 5, 5);
         hiWidgetsList.ForeColor = Color.Gainsboro;
         hiWidgetsList.BorderStyle = BorderStyle.FixedSingle;
         hiWidgetsList.SelectedIndexChanged += (_, _) => ShowHiWidgetDetails();
-        root.Controls.Add(hiWidgetsList, 0, 1);
 
         hiWidgetViewHost.BackColor = Color.FromArgb(10, 10, 10);
-        root.Controls.Add(hiWidgetViewHost, 1, 1);
+        var widgetsSplit = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Vertical,
+            SplitterWidth = 7,
+            Panel1MinSize = 150,
+            Panel2MinSize = 240,
+            SplitterDistance = 300,
+            BackColor = Color.FromArgb(55, 55, 55)
+        };
+        widgetsSplit.Panel1.Controls.Add(hiWidgetsList);
+        widgetsSplit.Panel2.Controls.Add(hiWidgetViewHost);
+        root.Controls.Add(widgetsSplit, 0, 1);
 
         hiWidgetsStatus.Dock = DockStyle.Fill;
         hiWidgetsStatus.ForeColor = Color.Silver;
