@@ -23,6 +23,11 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = 0xFF000000.toInt()
+        window.navigationBarColor = 0xFF000000.toInt()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            window.decorView.systemUiVisibility = 0
+        }
         buildUi()
         refreshStatus()
     }
@@ -75,6 +80,8 @@ class MainActivity : Activity() {
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
+            setBackgroundColor(0xFF000000.toInt())
+            isVerticalScrollBarEnabled = false
             addView(root)
         }
         setContentView(scroll)
@@ -91,6 +98,9 @@ class MainActivity : Activity() {
             isClickable = true
             isFocusable = true
             isFocusableInTouchMode = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                isDefaultFocusHighlightEnabled = false
+            }
             // Никакой системной серой заливки: рамка отображается только у пункта
             // с текущим фокусом (в том числе при навигации джойстиком).
             background = android.graphics.drawable.GradientDrawable().apply {
