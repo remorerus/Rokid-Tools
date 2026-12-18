@@ -24,11 +24,11 @@ internal sealed partial class MainForm
             Dock = DockStyle.Fill,
             Orientation = Orientation.Horizontal,
             SplitterWidth = 7,
-            Panel1MinSize = 88,
+            Panel1MinSize = 128,
             Panel2MinSize = 180,
-            SplitterDistance = 112,
+            SplitterDistance = 176,
             BackColor = Color.FromArgb(55, 55, 55),
-            FixedPanel = FixedPanel.Panel1
+            FixedPanel = FixedPanel.None
         };
         page.Controls.Add(layout);
 
