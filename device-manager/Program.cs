@@ -846,7 +846,6 @@ internal sealed partial class MainForm : Form
             };
             psi.ArgumentList.Add("--serial"); psi.ArgumentList.Add(d.Serial);
             psi.ArgumentList.Add("--window-title"); psi.ArgumentList.Add(title);
-            psi.ArgumentList.Add("--window-borderless");
             psi.ArgumentList.Add("--no-audio");
             var p = Process.Start(psi);
             if (p == null) { WriteLog("[SCRCPY] Не удалось запустить процесс."); return; }
@@ -957,10 +956,14 @@ internal sealed partial class MainForm : Form
             var height = Math.Max(360, rect.Bottom - rect.Top);
             ShowWindow(scrcpyWindow, SW_HIDE);
             SetParent(scrcpyWindow, IntPtr.Zero);
-            SetWindowLongPtr(scrcpyWindow, GWL_STYLE, new IntPtr(WS_OVERLAPPEDWINDOW | WS_VISIBLE));
+            // Restore a real top-level, captioned Windows window. scrcpy is started
+            // without --window-borderless; only the embedded state removes its frame.
+            var detachedStyle = (scrcpyOriginalStyle & ~(WS_CHILD | WS_POPUP)) | WS_OVERLAPPEDWINDOW | WS_VISIBLE;
+            SetWindowLongPtr(scrcpyWindow, GWL_STYLE, new IntPtr(detachedStyle));
             SetWindowPos(scrcpyWindow, IntPtr.Zero, Math.Max(40, rect.Left), Math.Max(40, rect.Top), width, height,
                 SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-            ShowWindow(scrcpyWindow, SW_SHOW);
+            ShowWindow(scrcpyWindow, SW_RESTORE);
+            SetForegroundWindow(scrcpyWindow);
             if (contentAndMirror != null) contentAndMirror.Panel2Collapsed = true;
             WriteLog("[SCRCPY] Откреплён как самостоятельное окно Windows с заголовком; процесс зеркалирования сохранён.");
             status.Text = "Экран откреплён. RGRV101DC вернулся к прежней компоновке.";
@@ -1038,6 +1041,7 @@ internal sealed partial class MainForm : Form
     const uint SWP_SHOWWINDOW = 0x0040;
     const int SW_HIDE = 0;
     const int SW_SHOW = 5;
+    const int SW_RESTORE = 9;
 
     [DllImport("user32.dll", SetLastError = true)]
     static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
