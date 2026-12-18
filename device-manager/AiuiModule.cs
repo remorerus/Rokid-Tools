@@ -83,12 +83,12 @@ internal sealed partial class MainForm
             SplitterWidth = 7,
             Panel1MinSize = 120,
             Panel2MinSize = 100,
-            SplitterDistance = 300,
             BackColor = Color.FromArgb(55, 55, 55)
         };
         agentsAndOutput.Panel1.Controls.Add(aiuiAgentsGrid);
         agentsAndOutput.Panel2.Controls.Add(aixOutput);
         root.Controls.Add(agentsAndOutput, 0, 3);
+        SetInitialSplitterDistance(agentsAndOutput, 300);
     }
 
     Button AddAiuiButton(FlowLayoutPanel parent, string caption, Action action)
