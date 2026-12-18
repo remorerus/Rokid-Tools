@@ -87,12 +87,20 @@ internal sealed partial class MainForm : Form
         };
     }
 
-    void SetInitialSplitterDistance(SplitContainer split, int desiredDistance)
+    void SetInitialSplitterDistance(SplitContainer split, int desiredDistance, int panel1MinSize = 0, int panel2MinSize = 0)
     {
         void ApplyDistance()
         {
             var available = (split.Orientation == Orientation.Vertical ? split.ClientSize.Width : split.ClientSize.Height)
                 - split.SplitterWidth;
+
+            // A SplitContainer can receive its final size only after its parent layout runs.
+            // Do not assign either minimum size until both panels can physically fit.
+            if (available < panel1MinSize + panel2MinSize) return;
+
+            if (panel1MinSize > 0) split.Panel1MinSize = panel1MinSize;
+            if (panel2MinSize > 0) split.Panel2MinSize = panel2MinSize;
+
             var maximum = available - split.Panel2MinSize;
             if (maximum < split.Panel1MinSize) return;
             split.SplitterDistance = Math.Clamp(desiredDistance, split.Panel1MinSize, maximum);
