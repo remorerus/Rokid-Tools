@@ -405,12 +405,12 @@ internal sealed partial class MainForm
             SplitterWidth = 7,
             Panel1MinSize = 80,
             Panel2MinSize = 120,
-            SplitterDistance = 130,
             BackColor = Color.FromArgb(55, 55, 55)
         };
         mediaSplit.Panel1.Controls.Add(mediaControls);
         mediaSplit.Panel2.Controls.Add(hiMediaList);
         p.Controls.Add(mediaSplit);
+        SetInitialSplitterDistance(mediaSplit, 130);
         return p;
     }
 
