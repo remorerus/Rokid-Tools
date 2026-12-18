@@ -180,6 +180,7 @@ internal sealed partial class MainForm : Form
         screenHost.BackColor = Color.Black;
         contentAndMirror.Panel2.Controls.Add(screenHost);
         BuildAppsTab();
+        BuildRemoteControlTab();
         BuildAiuiTab();
         BuildFilesTab();
         BuildControlsTab();
@@ -195,7 +196,9 @@ internal sealed partial class MainForm : Form
         Button(bar, "Новое сопряжение", PairNew);
         Button(bar, "Забыть профиль", Forget);
         Button(bar, "Открыть экран", StartScrcpy);
-        Button(bar, "Открепить экран", DetachScrcpy);\n        Button(bar, "Закрепить экран", AttachScrcpy);\n        Button(bar, "Закрыть экран", () => StopScrcpy(true));
+        Button(bar, "Открепить экран", DetachScrcpy);
+        Button(bar, "Закрепить экран", AttachScrcpy);
+        Button(bar, "Закрыть экран", () => StopScrcpy(true));
         Button(bar, "Запустить Logcat", StartLogcat);
         Button(bar, "Остановить Logcat", () => StopLogcat(true));
         Button(bar, "Выделить журнал", SelectAllLog);
