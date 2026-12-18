@@ -41,11 +41,19 @@ internal sealed partial class MainForm : Form
     readonly string adb;
     Process? logcatProcess;
     Process? scrcpyProcess;
+    IntPtr scrcpyWindow = IntPtr.Zero;
+    long scrcpyOriginalStyle;
+    Rectangle preScrcpyBounds;
+    Form? detachedScrcpyForm;
+    Panel? detachedScrcpyHost;
+    bool movingScrcpyWindow;
+    bool closingDetachedScrcpyForm;
     readonly TabControl workspaceTabs = new();
     readonly TabControl shellTabs = new();
     TabPage? hiRokidPage;
     readonly Panel screenHost = new();
     readonly TextBox apkPathBox = new();
+    TabPage? screenPage;
 
     public MainForm()
     {
@@ -67,7 +75,14 @@ internal sealed partial class MainForm : Form
         LoadSaved();
         BuildUi();
         Shown += async (_, _) => await RefreshDevices();
-        FormClosing += (_, _) => { StopLogcat(false); StopScrcpy(false); };
+        FormClosing += (_, _) =>
+        {
+            StopLogcat(false);
+            StopScrcpy(false);
+            CloseDetachedScrcpyWindow();
+            // The device manager owns the ADB session it starts; stop the server on exit.
+            _ = Adb("kill-server");
+        };
     }
 
     void BuildUi()
@@ -84,8 +99,8 @@ internal sealed partial class MainForm : Form
         shellTabs.ItemSize = new Size(150, 28);
         hiRokidPage = new TabPage("Hi Rokid") { BackColor = Color.FromArgb(12, 12, 12), ForeColor = Color.White };
         var managerPage = new TabPage("RGRV101DC") { BackColor = Color.FromArgb(12, 12, 12), ForeColor = Color.White };
-        shellTabs.TabPages.Add(hiRokidPage);
         shellTabs.TabPages.Add(managerPage);
+        shellTabs.TabPages.Add(hiRokidPage);
         managerPage.Controls.Add(root);
         Controls.Add(shellTabs);
 
@@ -130,13 +145,13 @@ internal sealed partial class MainForm : Form
         workspaceTabs.Dock = DockStyle.Fill;
         workspaceTabs.Appearance = TabAppearance.Normal;
         workspace.Controls.Add(workspaceTabs, 1, 0);
-        var screenPage = new TabPage("Экран") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White };
+        screenPage = new TabPage("Экран") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White };
         workspaceTabs.TabPages.Add(screenPage);
         var preview = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 17, 17), Padding = new Padding(6) };
         screenPage.Controls.Add(preview);
         var previewLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = Color.FromArgb(8, 8, 8) };
         previewLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        previewLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+        previewLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         previewLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         preview.Controls.Add(previewLayout);
         var apkBar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(2, 4, 2, 2), BackColor = Color.FromArgb(24, 24, 24) };
@@ -147,15 +162,12 @@ internal sealed partial class MainForm : Form
         apkBar.Controls.Add(apkPathBox);
         Button(apkBar, "Обзор APK", BrowseApk);
         Button(apkBar, "Установить", async () => await InstallApk());
-        var screenInfo = new Label {
-            Dock = DockStyle.Fill,
-            Text = "scrcpy открывается в отдельном обычном окне Windows.\\nЗаголовок окна, свернуть, развернуть и закрыть — стандартные элементы scrcpy.\\nРазмер и поведение зеркалирования не изменяются.",
-            ForeColor = Color.Gray, TextAlign = ContentAlignment.MiddleCenter,
-            Font = new Font("Segoe UI", 10)
-        };
+        var screenActions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Color.FromArgb(24, 24, 24), Padding = new Padding(2, 2, 2, 0) };
+        previewLayout.Controls.Add(screenActions, 0, 1);
+        Button(screenActions, "Открепить окно", DetachScrcpy);
+        Button(screenActions, "Закрепить справа", AttachScrcpy);
         screenHost.Dock = DockStyle.Fill; screenHost.BackColor = Color.Black;
         screenHost.AllowDrop = true;
-        screenHost.Controls.Add(screenInfo);
         previewLayout.Controls.Add(screenHost, 0, 2);
         screenHost.DragEnter += ApkDragEnter; screenHost.DragDrop += ApkDragDrop;
         apkPathBox.DragEnter += ApkDragEnter; apkPathBox.DragDrop += ApkDragDrop;
@@ -165,7 +177,7 @@ internal sealed partial class MainForm : Form
         BuildControlsTab();
         BuildDiagnosticsTab();
         BuildHiRokidWorkspace(hiRokidPage);
-        shellTabs.SelectedTab = hiRokidPage;
+        shellTabs.SelectedTab = managerPage;
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, BackColor = BackColor, Padding = new Padding(0, 5, 0, 0), AutoScroll = true };
         root.Controls.Add(bar, 0, 2);
@@ -183,6 +195,7 @@ internal sealed partial class MainForm : Form
         Button(bar, "Сохранить TXT", ExportText);
         Button(bar, "Экспорт JSON", ExportJson);
         Button(bar, "Быстрые команды", ShowQuickCommands);
+        Button(bar, "Системные настройки", async () => await RunQuickCommand("Системные настройки", "android.settings.SETTINGS"));
 
         var logSection = Section("Консоль и журнал работы");
         root.Controls.Add(logSection, 0, 3);
@@ -196,7 +209,8 @@ internal sealed partial class MainForm : Form
         RefreshSaved();
         WriteLog(File.Exists(adb) ? "ADB найден: " + adb : "ADB не найден. Ожидается platform-tools рядом с программой.");
         WriteLog("Профили устройств хранятся локально в " + dataDir);
-        WriteLog("scrcpy запускается отдельным обычным окном Windows; установка APK доступна из панели «Экран».");
+        WriteLog("scrcpy встраивается в правую панель; его можно открепить в отдельное окно и закрепить обратно.");
+        WriteLog("Кнопка «Системные настройки» открывает системные настройки непосредственно на выбранных очках.");
     }
 
     Panel Section(string title)
@@ -542,10 +556,10 @@ internal sealed partial class MainForm : Form
             // through the Settings developer dashboard Activity. Do not fall back
             // to the general Settings or Developer Options screens.
             r = await Adb("-s", d.Serial, "shell", "am", "start", "-W",
-                "-n", "com.android.settings/.Settings\\$DevelopmentSettingsDashboardActivity",
                 "-a", "android.service.quicksettings.action.QS_TILE_PREFERENCES",
+                "-n", "com.android.settings/com.android.settings.Settings$DevelopmentSettingsDashboardActivity",
                 "--ecn", "android.intent.extra.COMPONENT_NAME",
-                "com.android.settings/.development.qstile.DevelopmentTiles\\$WirelessDebugging");
+                "com.android.settings/com.android.settings.development.qstile.DevelopmentTiles$WirelessDebugging");
             WriteLog($"Быстрая команда [{d.Serial}] {caption} — direct Wireless debugging screen: exit={r.Code}; {r.Output}");
             if (r.Code != 0)
                 WriteLog("Не удалось открыть именно Wireless debugging. Общие параметры разработчика намеренно НЕ открываются как ложный резервный переход.");
@@ -717,7 +731,7 @@ internal sealed partial class MainForm : Form
 
     async void StartScrcpy()
     {
-        if (scrcpyProcess is { HasExited: false }) { status.Text = "scrcpy уже запущен."; return; }
+        if (scrcpyProcess is { HasExited: false }) { status.Text = "scrcpy уже запущен."; AttachScrcpy(); return; }
         var i = grid.CurrentRow?.Index ?? -1;
         if (i < 0 || i >= devices.Count) { MessageBox.Show(this, "Сначала выберите устройство слева."); return; }
         var d = devices[i];
@@ -731,14 +745,12 @@ internal sealed partial class MainForm : Form
         }
         try
         {
-            // Keep scrcpy completely native: no reparenting, no borderless mode,
-            // no resizing or manipulation of its mirror window.
+            preScrcpyBounds = Bounds;
             var title = "scrcpy — " + (string.IsNullOrWhiteSpace(d.Model) ? d.Serial : d.Model);
             var psi = new ProcessStartInfo(exe)
             {
                 UseShellExecute = false,
-                WorkingDirectory = Path.GetDirectoryName(exe)!,
-                CreateNoWindow = true
+                WorkingDirectory = Path.GetDirectoryName(exe)!
             };
             psi.ArgumentList.Add("--serial"); psi.ArgumentList.Add(d.Serial);
             psi.ArgumentList.Add("--window-title"); psi.ArgumentList.Add(title);
@@ -753,30 +765,185 @@ internal sealed partial class MainForm : Form
                     BeginInvoke(new Action(() =>
                     {
                         if (ReferenceEquals(scrcpyProcess, p)) scrcpyProcess = null;
+                        scrcpyWindow = IntPtr.Zero;
+                        CloseDetachedScrcpyWindow();
                         WriteLog("[SCRCPY] Окно закрыто; процесс завершён, exit=" + p.ExitCode);
                         status.Text = "Окно scrcpy закрыто.";
                     }));
             };
-            WriteLog("[SCRCPY] Запущен как отдельное стандартное окно для " + d.Serial + ". Управление окном и изменение размера — средствами Windows/scrcpy.");
-            status.Text = "scrcpy запущен в отдельном окне: " + d.Serial;
+
+            // Wait until scrcpy creates its native window, then embed it as a child of screenHost.
+            for (var attempt = 0; attempt < 100 && !p.HasExited; attempt++)
+            {
+                p.Refresh();
+                if (p.MainWindowHandle != IntPtr.Zero)
+                {
+                    scrcpyWindow = p.MainWindowHandle;
+                    break;
+                }
+                await Task.Delay(100);
+            }
+            if (scrcpyWindow == IntPtr.Zero)
+            {
+                WriteLog("[SCRCPY] Процесс запущен, но окно не найдено за 10 секунд.");
+                status.Text = "Не удалось получить окно scrcpy.";
+                return;
+            }
+            scrcpyOriginalStyle = GetWindowLongPtr(scrcpyWindow, GWL_STYLE).ToInt64();
+            AttachScrcpy();
+            if (screenPage != null) workspaceTabs.SelectedTab = screenPage;
+            WriteLog("[SCRCPY] Окно встроено в правую панель RGRV101DC для " + d.Serial + ".");
+            status.Text = "Экран очков открыт внутри RGRV101DC.";
         }
         catch (Exception ex)
         {
+            scrcpyWindow = IntPtr.Zero;
             scrcpyProcess = null;
-            WriteLog("[SCRCPY] Ошибка запуска: " + ex);
+            WriteLog("[SCRCPY] Ошибка запуска/встраивания: " + ex);
             status.Text = "Ошибка scrcpy.";
         }
+    }
+
+    void AttachScrcpy()
+    {
+        if (scrcpyWindow == IntPtr.Zero || !IsWindow(scrcpyWindow)) return;
+        movingScrcpyWindow = true;
+        try
+        {
+            if (detachedScrcpyForm != null)
+            {
+                var form = detachedScrcpyForm;
+                detachedScrcpyForm = null;
+                detachedScrcpyHost = null;
+                closingDetachedScrcpyForm = true;
+                form.Close();
+                form.Dispose();
+                closingDetachedScrcpyForm = false;
+            }
+
+            SetParent(scrcpyWindow, screenHost.Handle);
+            var childStyle = (scrcpyOriginalStyle & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) | WS_CHILD | WS_VISIBLE;
+            SetWindowLongPtr(scrcpyWindow, GWL_STYLE, new IntPtr(childStyle));
+            SetWindowPos(scrcpyWindow, IntPtr.Zero, 0, 0, screenHost.ClientSize.Width, screenHost.ClientSize.Height,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+            screenHost.Resize -= ScreenHostResize;
+            screenHost.Resize += ScreenHostResize;
+            screenHost.Invalidate();
+            WriteLog("[SCRCPY] Закреплён в правой панели.");
+        }
+        finally { movingScrcpyWindow = false; }
+    }
+
+    void DetachScrcpy()
+    {
+        if (scrcpyWindow == IntPtr.Zero || !IsWindow(scrcpyWindow))
+        {
+            status.Text = "Сначала откройте экран очков.";
+            return;
+        }
+        if (detachedScrcpyForm != null)
+        {
+            detachedScrcpyForm.Activate();
+            return;
+        }
+
+        movingScrcpyWindow = true;
+        try
+        {
+            var detached = new Form
+            {
+                Text = "scrcpy — экран Rokid",
+                StartPosition = FormStartPosition.CenterScreen,
+                Size = new Size(Math.Max(520, screenHost.Width + 40), Math.Max(650, screenHost.Height + 80)),
+                MinimumSize = new Size(420, 360),
+                FormBorderStyle = FormBorderStyle.Sizable,
+                MinimizeBox = true,
+                MaximizeBox = true,
+                BackColor = Color.Black
+            };
+            var host = new Panel { Dock = DockStyle.Fill, BackColor = Color.Black };
+            detached.Controls.Add(host);
+            detachedScrcpyForm = detached;
+            detachedScrcpyHost = host;
+            detached.FormClosing += (_, e) =>
+            {
+                if (closingDetachedScrcpyForm) return;
+                e.Cancel = true;
+                StopScrcpy(true);
+            };
+            detached.Show(this);
+            SetParent(scrcpyWindow, host.Handle);
+            var childStyle = (scrcpyOriginalStyle & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) | WS_CHILD | WS_VISIBLE;
+            SetWindowLongPtr(scrcpyWindow, GWL_STYLE, new IntPtr(childStyle));
+            SetWindowPos(scrcpyWindow, IntPtr.Zero, 0, 0, host.ClientSize.Width, host.ClientSize.Height,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+            host.Resize += (_, _) => ResizeScrcpyTo(host);
+            WriteLog("[SCRCPY] Откреплён в отдельное стандартное окно Windows с заголовком и кнопками управления.");
+            status.Text = "scrcpy откреплён в отдельное окно.";
+        }
+        catch (Exception ex)
+        {
+            WriteLog("[SCRCPY] Ошибка открепления: " + ex.Message);
+            status.Text = "Не удалось открепить scrcpy.";
+        }
+        finally { movingScrcpyWindow = false; }
+    }
+
+    void ScreenHostResize(object? sender, EventArgs e) => ResizeScrcpyTo(screenHost);
+
+    void ResizeScrcpyTo(Control host)
+    {
+        if (scrcpyWindow == IntPtr.Zero || !IsWindow(scrcpyWindow)) return;
+        SetWindowPos(scrcpyWindow, IntPtr.Zero, 0, 0, Math.Max(1, host.ClientSize.Width), Math.Max(1, host.ClientSize.Height),
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
+
+    void CloseDetachedScrcpyWindow()
+    {
+        if (detachedScrcpyForm == null) return;
+        var form = detachedScrcpyForm;
+        detachedScrcpyForm = null;
+        detachedScrcpyHost = null;
+        closingDetachedScrcpyForm = true;
+        try { if (!form.IsDisposed) { form.Close(); form.Dispose(); } }
+        finally { closingDetachedScrcpyForm = false; }
     }
 
     void StopScrcpy(bool writeStatus)
     {
         var p = scrcpyProcess;
         scrcpyProcess = null;
+        scrcpyWindow = IntPtr.Zero;
         try { if (p != null && !p.HasExited) p.Kill(true); p?.Dispose(); }
         catch (Exception ex) { if (writeStatus) WriteLog("[SCRCPY] Ошибка остановки: " + ex.Message); }
+        CloseDetachedScrcpyWindow();
         if (writeStatus) { WriteLog("[SCRCPY] Остановка запрошена."); status.Text = "Экран закрыт."; }
     }
 
+    const int GWL_STYLE = -16;
+    const long WS_CHILD = 0x40000000L;
+    const long WS_POPUP = unchecked((long)0x80000000);
+    const long WS_CAPTION = 0x00C00000L;
+    const long WS_THICKFRAME = 0x00040000L;
+    const long WS_SYSMENU = 0x00080000L;
+    const long WS_MINIMIZEBOX = 0x00020000L;
+    const long WS_MAXIMIZEBOX = 0x00010000L;
+    const long WS_VISIBLE = 0x10000000L;
+    const uint SWP_NOZORDER = 0x0004;
+    const uint SWP_NOACTIVATE = 0x0010;
+    const uint SWP_FRAMECHANGED = 0x0020;
+    const uint SWP_SHOWWINDOW = 0x0040;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+    [DllImport("user32.dll")]
+    static extern bool IsWindow(IntPtr hWnd);
     void SelectAllLog()
     {
         log.Focus();
