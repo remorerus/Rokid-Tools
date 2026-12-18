@@ -115,18 +115,32 @@ internal sealed partial class MainForm : Form
         header.Controls.Add(openHiRokid);
         root.Controls.Add(header, 0, 0);
 
-        var workspace = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-        workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 31));
-        workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 69));
+        var workspace = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Vertical,
+            SplitterWidth = 7,
+            Panel1MinSize = 250,
+            Panel2MinSize = 420,
+            SplitterDistance = Math.Max(280, (int)(ClientSize.Width * 0.31)),
+            BackColor = Color.FromArgb(55, 55, 55)
+        };
         root.Controls.Add(workspace, 0, 1);
 
-        var left = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
-        left.RowStyles.Add(new RowStyle(SizeType.Percent, 64));
-        left.RowStyles.Add(new RowStyle(SizeType.Percent, 36));
-        workspace.Controls.Add(left, 0, 0);
+        var left = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Horizontal,
+            SplitterWidth = 7,
+            Panel1MinSize = 150,
+            Panel2MinSize = 100,
+            SplitterDistance = 340,
+            BackColor = Color.FromArgb(55, 55, 55)
+        };
+        workspace.Panel1.Controls.Add(left);
 
         var found = Section("Устройства");
-        left.Controls.Add(found, 0, 0);
+        left.Panel1.Controls.Add(found);
         grid.Dock = DockStyle.Fill; grid.BackgroundColor = Color.FromArgb(18, 18, 18);
         grid.BorderStyle = BorderStyle.None; grid.GridColor = Color.FromArgb(60, 60, 60);
         grid.EnableHeadersVisualStyles = false; grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(38, 38, 38);
@@ -139,19 +153,29 @@ internal sealed partial class MainForm : Form
         ((Panel)found.Tag!).Controls.Add(grid);
 
         var savedBox = Section("Сохранённые");
-        left.Controls.Add(savedBox, 0, 1);
+        left.Panel2.Controls.Add(savedBox);
         savedList.Dock = DockStyle.Fill; savedList.BackColor = Color.FromArgb(18, 18, 18);
         savedList.ForeColor = Color.White; savedList.BorderStyle = BorderStyle.None;
         ((Panel)savedBox.Tag!).Controls.Add(savedList);
 
+        var contentAndMirror = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Vertical,
+            SplitterWidth = 7,
+            Panel1MinSize = 300,
+            Panel2MinSize = 260,
+            SplitterDistance = Math.Max(420, (int)(workspace.Panel2.Width * 0.62)),
+            BackColor = Color.FromArgb(55, 55, 55),
+            Panel2Collapsed = true
+        };
+        workspace.Panel2.Controls.Add(contentAndMirror);
         workspaceTabs.Dock = DockStyle.Fill;
         workspaceTabs.Appearance = TabAppearance.Normal;
-        workspace.Controls.Add(workspaceTabs, 1, 0);
-        screenPage = new TabPage("Экран") { BackColor = Color.FromArgb(17, 17, 17), ForeColor = Color.White };
-        workspaceTabs.TabPages.Add(screenPage);
+        contentAndMirror.Panel1.Controls.Add(workspaceTabs);
         screenHost.Dock = DockStyle.Fill;
         screenHost.BackColor = Color.Black;
-        screenPage.Controls.Add(screenHost);
+        contentAndMirror.Panel2.Controls.Add(screenHost);
         BuildAppsTab();
         BuildAiuiTab();
         BuildFilesTab();
@@ -168,7 +192,7 @@ internal sealed partial class MainForm : Form
         Button(bar, "Новое сопряжение", PairNew);
         Button(bar, "Забыть профиль", Forget);
         Button(bar, "Открыть экран", StartScrcpy);
-        Button(bar, "Закрыть экран", () => StopScrcpy(true));
+        Button(bar, "Открепить экран", DetachScrcpy);\n        Button(bar, "Закрепить экран", AttachScrcpy);\n        Button(bar, "Закрыть экран", () => StopScrcpy(true));
         Button(bar, "Запустить Logcat", StartLogcat);
         Button(bar, "Остановить Logcat", () => StopLogcat(true));
         Button(bar, "Выделить журнал", SelectAllLog);
@@ -851,7 +875,7 @@ internal sealed partial class MainForm : Form
             }
             scrcpyOriginalStyle = GetWindowLongPtr(scrcpyWindow, GWL_STYLE).ToInt64();
             AttachScrcpy();
-            if (screenPage != null) workspaceTabs.SelectedTab = screenPage;
+            contentAndMirror.Panel2Collapsed = false;\n            contentAndMirror.SplitterDistance = Math.Max(contentAndMirror.Panel1MinSize, (int)(contentAndMirror.ClientSize.Width * 0.62));
             WriteLog("[SCRCPY] Окно встроено в правую панель RGRV101DC для " + d.Serial + ".");
             status.Text = "Экран очков открыт внутри RGRV101DC.";
         }
