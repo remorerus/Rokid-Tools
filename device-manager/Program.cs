@@ -241,8 +241,8 @@ internal sealed partial class MainForm : Form
         Button(bar, "Экспорт JSON", ExportJson);
         Button(bar, "Быстрые команды", ShowQuickCommands);
         Button(bar, "Системные настройки", async () => await RunQuickCommand("Системные настройки", "android.settings.SETTINGS"));
-        Button(bar, "Выключить очки", async () => await RunDevicePowerCommand(true));
-        Button(bar, "Перезагрузить очки", async () => await RunDevicePowerCommand(false));
+        Button(bar, "Выключить очки (ADB)", async () => await RunDevicePowerCommand(true));
+        Button(bar, "Перезагрузить очки (ADB)", async () => await RunDevicePowerCommand(false));
         Button(bar, "PowerShell", OpenPowerShell);
         Button(bar, "Путь PowerShell", ChoosePowerShellDirectory);
 
@@ -720,7 +720,7 @@ internal sealed partial class MainForm : Form
 
         var deviceName = !string.IsNullOrWhiteSpace(d.Model) ? d.Model :
             !string.IsNullOrWhiteSpace(d.Product) ? d.Product : d.Serial;
-        var caption = powerOff ? "Выключить очки" : "Перезагрузить очки";
+        var caption = powerOff ? "Выключить очки через ADB" : "Перезагрузить очки через ADB";
         var prompt = powerOff
             ? $"Полностью выключить очки «{deviceName}»?\r\n\r\nADB-соединение отключится. Для включения потребуется физическая кнопка питания."
             : $"Перезагрузить очки «{deviceName}»?\r\n\r\nADB-соединение временно отключится во время перезапуска.";
