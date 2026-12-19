@@ -241,6 +241,8 @@ internal sealed partial class MainForm : Form
         Button(bar, "Экспорт JSON", ExportJson);
         Button(bar, "Быстрые команды", ShowQuickCommands);
         Button(bar, "Системные настройки", async () => await RunQuickCommand("Системные настройки", "android.settings.SETTINGS"));
+        Button(bar, "Выключить очки", async () => await RunDevicePowerCommand(true));
+        Button(bar, "Перезагрузить очки", async () => await RunDevicePowerCommand(false));
         Button(bar, "PowerShell", OpenPowerShell);
         Button(bar, "Путь PowerShell", ChoosePowerShellDirectory);
 
@@ -698,6 +700,56 @@ internal sealed partial class MainForm : Form
         status.Text = r.Code == 0
             ? "Команда отправлена; проверьте, что раздел действительно открылся."
             : "Не удалось открыть раздел: " + r.Output;
+    }
+
+    async Task RunDevicePowerCommand(bool powerOff)
+    {
+        var i = grid.CurrentRow?.Index ?? -1;
+        if (i < 0 || i >= devices.Count)
+        {
+            MessageBox.Show(this, "Сначала выберите подключённые очки в списке устройств.");
+            return;
+        }
+
+        var d = devices[i];
+        if (d.State != "device")
+        {
+            MessageBox.Show(this, "Выбранное устройство не авторизовано или недоступно. Текущее состояние: " + d.State);
+            return;
+        }
+
+        var deviceName = !string.IsNullOrWhiteSpace(d.Model) ? d.Model :
+            !string.IsNullOrWhiteSpace(d.Product) ? d.Product : d.Serial;
+        var caption = powerOff ? "Выключить очки" : "Перезагрузить очки";
+        var prompt = powerOff
+            ? $"Полностью выключить очки «{deviceName}»?\r\n\r\nADB-соединение отключится. Для включения потребуется физическая кнопка питания."
+            : $"Перезагрузить очки «{deviceName}»?\r\n\r\nADB-соединение временно отключится во время перезапуска.";
+
+        if (MessageBox.Show(this, prompt, caption, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            return;
+
+        status.Text = powerOff ? "Отправка команды выключения очков..." : "Отправка команды перезагрузки очков...";
+        var args = powerOff
+            ? new[] { "-s", d.Serial, "shell", "reboot", "-p" }
+            : new[] { "-s", d.Serial, "shell", "reboot" };
+
+        WriteLog($"[POWER] {caption}: device={deviceName}; serial={d.Serial}; command=adb {string.Join(" ", args)}");
+        var result = await Adb(args);
+        WriteLog($"[POWER] Result: exit={result.Code}; output={result.Output}");
+
+        if (result.Code == 0)
+        {
+            status.Text = powerOff
+                ? "Команда выключения отправлена. ADB отключится вместе с очками."
+                : "Команда перезагрузки отправлена. Дождитесь повторного подключения ADB.";
+        }
+        else
+        {
+            status.Text = "Не удалось подтвердить выполнение команды питания: " + result.Output;
+            MessageBox.Show(this,
+                "ADB вернул ошибку или потерял связь до подтверждения. Проверьте состояние очков.\r\n\r\n" + result.Output,
+                caption, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     void StartLogcat()
