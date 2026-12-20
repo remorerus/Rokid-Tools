@@ -73,7 +73,10 @@ internal sealed partial class MainForm
         center.SizeChanged += (_, _) => ResizeRemotePad();
         root.SizeChanged += (_, _) => ResizeRemotePad();
         page.SizeChanged += (_, _) => ResizeRemotePad();
-        page.Shown += (_, _) => ResizeRemotePad();
+        workspaceTabs.SelectedIndexChanged += (_, _) =>
+        {
+            if (workspaceTabs.SelectedTab == page) ResizeRemotePad();
+        };
         ResizeRemotePad();
     }
 
