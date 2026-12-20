@@ -73,12 +73,13 @@ internal sealed partial class MainForm
             // Use one square design surface so every direction button keeps its shape.
             var side = Math.Max(1, Math.Min(padHost.ClientSize.Width, padHost.ClientSize.Height));
             if (center.Width != side || center.Height != side)
-            {
                 center.Size = new Size(side, side);
-                center.Location = new Point(
-                    (padHost.ClientSize.Width - side) / 2,
-                    (padHost.ClientSize.Height - side) / 2);
-            }
+
+            var centeredLocation = new Point(
+                (padHost.ClientSize.Width - side) / 2,
+                (padHost.ClientSize.Height - side) / 2);
+            if (center.Location != centeredLocation)
+                center.Location = centeredLocation;
 
             var factor = Math.Clamp(side / 390f, 0.65f, 1.9f);
             ApplyRemoteControlScale(center, bottom, root, factor);
