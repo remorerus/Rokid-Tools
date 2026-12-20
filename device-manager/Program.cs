@@ -920,7 +920,7 @@ internal sealed partial class MainForm : Form
         }
         try
         {
-            preScrcpyBounds = Bounds;
+            ExpandForScrcpy();
             var title = "scrcpy — " + (string.IsNullOrWhiteSpace(d.Model) ? d.Serial : d.Model);
             // Open the destination surface before starting scrcpy so its native window
             // can be embedded immediately instead of flashing as a separate desktop window.
@@ -953,6 +953,8 @@ internal sealed partial class MainForm : Form
                         if (ReferenceEquals(scrcpyProcess, p)) scrcpyProcess = null;
                         scrcpyWindow = IntPtr.Zero;
                         CloseDetachedScrcpyWindow();
+                        if (contentAndMirror != null) contentAndMirror.Panel2Collapsed = true;
+                        RestoreScrcpyHostBounds();
                         WriteLog("[SCRCPY] Окно закрыто; процесс завершён, exit=" + p.ExitCode);
                         status.Text = "Окно scrcpy закрыто.";
                     }));
@@ -974,6 +976,7 @@ internal sealed partial class MainForm : Form
                 if (!p.HasExited) p.Kill(true);
                 scrcpyProcess = null;
                 if (contentAndMirror != null) contentAndMirror.Panel2Collapsed = true;
+                RestoreScrcpyHostBounds();
                 return;
             }
             scrcpyOriginalStyle = GetWindowLongPtr(scrcpyWindow, GWL_STYLE).ToInt64();
@@ -988,6 +991,8 @@ internal sealed partial class MainForm : Form
         {
             scrcpyWindow = IntPtr.Zero;
             scrcpyProcess = null;
+            if (contentAndMirror != null) contentAndMirror.Panel2Collapsed = true;
+            RestoreScrcpyHostBounds();
             WriteLog("[SCRCPY] Ошибка запуска/встраивания: " + ex);
             status.Text = "Ошибка scrcpy.";
         }
@@ -1027,6 +1032,9 @@ internal sealed partial class MainForm : Form
                 if (GetWindowRect(scrcpyWindow, out detachedRect))
                     scrcpyDisplaySize = new Size(Math.Max(1, detachedRect.Right - detachedRect.Left), Math.Max(1, detachedRect.Bottom - detachedRect.Top));
             }
+            // При закреплении расширяем главное окно, чтобы экран справа стал продолжением
+            // левой рабочей области вместе с нижней консолью.
+            ExpandForScrcpy();
             // Сначала раскрываем область экрана и даём WinForms выполнить layout,
             // только затем переносим нативное окно scrcpy в её дочернюю поверхность.
             contentAndMirror.Panel2Collapsed = false;
@@ -1088,6 +1096,7 @@ internal sealed partial class MainForm : Form
             SetForegroundWindow(scrcpyWindow);
             scrcpyDetached = true;
             if (contentAndMirror != null) contentAndMirror.Panel2Collapsed = true;
+            RestoreScrcpyHostBounds();
             WriteLog("[SCRCPY] Откреплён как самостоятельное окно Windows с заголовком; процесс зеркалирования сохранён.");
             status.Text = "Экран откреплён. RGRV101DC вернулся к прежней компоновке.";
         }
@@ -1136,7 +1145,29 @@ internal sealed partial class MainForm : Form
         catch (Exception ex) { if (writeStatus) WriteLog("[SCRCPY] Ошибка остановки: " + ex.Message); }
         CloseDetachedScrcpyWindow();
         if (contentAndMirror != null) contentAndMirror.Panel2Collapsed = true;
+        RestoreScrcpyHostBounds();
         if (writeStatus) { WriteLog("[SCRCPY] Остановка запрошена."); status.Text = "Экран закрыт; исходная компоновка восстановлена."; }
+    }
+
+    void ExpandForScrcpy()
+    {
+        if (contentAndMirror == null || !contentAndMirror.Panel2Collapsed) return;
+
+        // Запоминаем компактные размеры при каждом переходе из закрытого/откреплённого состояния.
+        preScrcpyBounds = Bounds;
+        var workingArea = Screen.FromControl(this).WorkingArea;
+        var expandedWidth = Math.Min(workingArea.Width, preScrcpyBounds.Width + 520);
+        var x = Math.Clamp(preScrcpyBounds.X, workingArea.Left, workingArea.Right - expandedWidth);
+        Bounds = new Rectangle(x, preScrcpyBounds.Y, expandedWidth, preScrcpyBounds.Height);
+        PerformLayout();
+    }
+
+    void RestoreScrcpyHostBounds()
+    {
+        if (preScrcpyBounds.IsEmpty) return;
+        Bounds = preScrcpyBounds;
+        preScrcpyBounds = Rectangle.Empty;
+        PerformLayout();
     }
 
     void StopAdbServerOnExit()
