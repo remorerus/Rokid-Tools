@@ -920,9 +920,20 @@ internal sealed partial class MainForm : Form
         {
             preScrcpyBounds = Bounds;
             var title = "scrcpy — " + (string.IsNullOrWhiteSpace(d.Model) ? d.Serial : d.Model);
+            // Open the destination surface before starting scrcpy so its native window
+            // can be embedded immediately instead of flashing as a separate desktop window.
+            if (contentAndMirror == null) throw new InvalidOperationException("Рабочая область экрана не создана.");
+            contentAndMirror.Panel2Collapsed = false;
+            contentAndMirror.PerformLayout();
+            screenHost.CreateControl();
+            screenHost.PerformLayout();
+            if (screenHost.ClientSize.Width < 80 || screenHost.ClientSize.Height < 80)
+                throw new InvalidOperationException("Область встроенного экрана ещё не получила достаточный размер.");
+
             var psi = new ProcessStartInfo(exe)
             {
                 UseShellExecute = false,
+                CreateNoWindow = true,
                 WorkingDirectory = Path.GetDirectoryName(exe)!
             };
             psi.ArgumentList.Add("--serial"); psi.ArgumentList.Add(d.Serial);
@@ -945,21 +956,22 @@ internal sealed partial class MainForm : Form
                     }));
             };
 
-            // Wait until scrcpy creates its native window, then embed it as a child of screenHost.
-            for (var attempt = 0; attempt < 100 && !p.HasExited; attempt++)
+            // Do not use Process.MainWindowHandle here: scrcpy is a console-subsystem
+            // process and that handle may refer to its console host rather than the
+            // actual video window. Find the visible top-level window by PID + exact title.
+            for (var attempt = 0; attempt < 150 && !p.HasExited; attempt++)
             {
-                p.Refresh();
-                if (p.MainWindowHandle != IntPtr.Zero)
-                {
-                    scrcpyWindow = p.MainWindowHandle;
-                    break;
-                }
+                scrcpyWindow = FindScrcpyWindow(p.Id, title);
+                if (scrcpyWindow != IntPtr.Zero) break;
                 await Task.Delay(100);
             }
             if (scrcpyWindow == IntPtr.Zero)
             {
-                WriteLog("[SCRCPY] Процесс запущен, но окно не найдено за 10 секунд.");
-                status.Text = "Не удалось получить окно scrcpy.";
+                WriteLog("[SCRCPY] Не найдено видеокно scrcpy по PID и заголовку за 15 секунд.");
+                status.Text = "Не удалось найти видеокно scrcpy.";
+                if (!p.HasExited) p.Kill(true);
+                scrcpyProcess = null;
+                if (contentAndMirror != null) contentAndMirror.Panel2Collapsed = true;
                 return;
             }
             scrcpyOriginalStyle = GetWindowLongPtr(scrcpyWindow, GWL_STYLE).ToInt64();
