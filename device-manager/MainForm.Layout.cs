@@ -154,6 +154,7 @@ internal sealed partial class MainForm
             var section = new Panel
             {
                 Height = height,
+                MinimumSize = new Size(0, 105),
                 Width = Math.Max(440, directAccessScroll.ClientSize.Width - 24),
                 BackColor = Color.FromArgb(20, 20, 20),
                 Margin = new Padding(3, 3, 3, 7),
@@ -170,7 +171,58 @@ internal sealed partial class MainForm
                 TextAlign = ContentAlignment.MiddleLeft,
                 Padding = new Padding(5, 0, 0, 0)
             };
+
+            // Each former tab section has its own draggable bottom edge.
+            // Drag vertically to give that section more or less working height.
+            var resizeGrip = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 10,
+                BackColor = Color.FromArgb(48, 58, 68),
+                Cursor = Cursors.SizeNS
+            };
+            var gripHint = new Label
+            {
+                Text = "━━━━━━━━  РАСТЯНУТЬ ПО ВЫСОТЕ  ━━━━━━━━",
+                Dock = DockStyle.Fill,
+                ForeColor = Color.FromArgb(145, 160, 175),
+                Font = new Font("Segoe UI", 6.5F),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Cursor = Cursors.SizeNS
+            };
+            resizeGrip.Controls.Add(gripHint);
+
+            var dragging = false;
+            var dragStartY = 0;
+            var dragStartHeight = 0;
+            void BeginSectionResize(object? sender, MouseEventArgs e)
+            {
+                if (e.Button != MouseButtons.Left) return;
+                dragging = true;
+                dragStartY = Cursor.Position.Y;
+                dragStartHeight = section.Height;
+                resizeGrip.Capture = true;
+            }
+            void ContinueSectionResize(object? sender, MouseEventArgs e)
+            {
+                if (!dragging || (Control.MouseButtons & MouseButtons.Left) == 0) return;
+                var delta = Cursor.Position.Y - dragStartY;
+                section.Height = Math.Clamp(dragStartHeight + delta, section.MinimumSize.Height, 1400);
+            }
+            void EndSectionResize(object? sender, MouseEventArgs e)
+            {
+                dragging = false;
+                resizeGrip.Capture = false;
+            }
+            resizeGrip.MouseDown += BeginSectionResize;
+            resizeGrip.MouseMove += ContinueSectionResize;
+            resizeGrip.MouseUp += EndSectionResize;
+            gripHint.MouseDown += BeginSectionResize;
+            gripHint.MouseMove += ContinueSectionResize;
+            gripHint.MouseUp += EndSectionResize;
+
             section.Controls.Add(body);
+            section.Controls.Add(resizeGrip);
             section.Controls.Add(heading);
             directStack.Controls.Add(section);
             return body;
@@ -270,7 +322,7 @@ internal sealed partial class MainForm
         var remotePage = workspaceTabs.TabPages.Cast<TabPage>().First(p => p.Text == "Пульт");
         MovePageContents(remotePage, remoteHost);
 
-        var quickSection = CreateDirectSection("БЫСТРЫЕ ДЕЙСТВИЯ", 160);
+        var quickSection = CreateDirectSection("БЫСТРЫЕ ДЕЙСТВИЯ", 250);
         quickSection.Controls.Add(commandGroups);
 
         var controlsPage = workspaceTabs.TabPages.Cast<TabPage>().First(p => p.Text == "Управление");
