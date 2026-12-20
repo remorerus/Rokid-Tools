@@ -59,12 +59,11 @@ internal sealed partial class MainForm
         AddRemotePadButton(center, "▶", 1, 2, 22, "Вправо");
         AddRemotePadButton(center, "▼", 2, 1, 20, "Вниз");
 
-        var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Padding = new Padding(8, 5, 8, 5) };
-        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        var bottom = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 17, 17) };
         root.Controls.Add(bottom, 0, 2);
-        AddRemoteActionButton(bottom, "⌂  Закрыть", 3, 0, true);
-        AddRemoteActionButton(bottom, "↶  Назад", 4, 1, false);
+        AddRemoteActionButton(bottom, "⌂  Закрыть", 3, true);
+        AddRemoteActionButton(bottom, "↶  Назад", 4, false);
+        bottom.Resize += (_, _) => LayoutRemoteActionButtons(bottom);
 
         void ResizeRemotePad()
         {
@@ -96,18 +95,22 @@ internal sealed partial class MainForm
         ResizeRemotePad();
     }
 
-    void ApplyRemoteControlScale(TableLayoutPanel center, TableLayoutPanel bottom, TableLayoutPanel root, float factor)
+    void ApplyRemoteControlScale(TableLayoutPanel center, Panel bottom, TableLayoutPanel root, float factor)
     {
-        root.RowStyles[2].Height = Math.Clamp(64f * factor, 50f, 110f);
+        root.RowStyles[2].Height = Math.Clamp(56f * factor, 46f, 82f);
         center.Padding = new Padding(Math.Max(6, (int)Math.Round(12 * factor)));
+
         foreach (Control control in bottom.Controls)
         {
             if (control is not Button button) continue;
-            button.MinimumSize = new Size(0, (int)Math.Round(40 * factor));
-            button.Font = new Font("Segoe UI Semibold", 12f * factor);
-            var margin = Math.Max(2, (int)Math.Round(4 * factor));
-            button.Margin = new Padding(margin);
+            button.Size = new Size(
+                (int)Math.Round(Math.Clamp(126f * factor, 92f, 176f)),
+                (int)Math.Round(Math.Clamp(42f * factor, 36f, 62f)));
+            button.MinimumSize = new Size(92, 36);
+            button.Font = new Font("Segoe UI Semibold", Math.Clamp(12f * factor, 10f, 16f));
+            button.Margin = Padding.Empty;
         }
+        LayoutRemoteActionButtons(bottom);
 
         foreach (Control control in center.Controls)
         {
@@ -116,6 +119,20 @@ internal sealed partial class MainForm
             button.Font = new Font("Segoe UI Semibold", baseSize * factor);
             var margin = Math.Max(2, (int)Math.Round(4 * factor));
             button.Margin = new Padding(margin);
+        }
+    }
+
+    void LayoutRemoteActionButtons(Panel host)
+    {
+        var buttons = host.Controls.OfType<Button>().ToArray();
+        if (buttons.Length == 0) return;
+        const int gap = 12;
+        var totalWidth = buttons.Sum(button => button.Width) + gap * (buttons.Length - 1);
+        var x = Math.Max(0, (host.ClientSize.Width - totalWidth) / 2);
+        foreach (var button in buttons)
+        {
+            button.Location = new Point(x, Math.Max(0, (host.ClientSize.Height - button.Height) / 2));
+            x += button.Width + gap;
         }
     }
 
@@ -138,23 +155,22 @@ internal sealed partial class MainForm
         host.Controls.Add(b, column, row);
     }
 
-    void AddRemoteActionButton(TableLayoutPanel host, string caption, int keyCode, int column, bool home)
+    void AddRemoteActionButton(Panel host, string caption, int keyCode, bool home)
     {
         var b = new Button
         {
             Text = caption,
-            Dock = DockStyle.Fill,
-            Margin = new Padding(5),
-            MinimumSize = new Size(0, 64),
+            Size = new Size(126, 42),
+            MinimumSize = new Size(92, 36),
             FlatStyle = FlatStyle.Flat,
             BackColor = home ? Color.FromArgb(105, 48, 48) : Color.FromArgb(42, 48, 56),
             ForeColor = Color.White,
-            Font = new Font("Segoe UI Semibold", 16),
+            Font = new Font("Segoe UI Semibold", 12),
             TabStop = false
         };
         b.FlatAppearance.BorderColor = Color.FromArgb(85, 95, 108);
         b.Click += async (_, _) => await SendRemoteKey(keyCode, home ? "Домой / закрыть текущий экран" : "Назад");
-        host.Controls.Add(b, column, 0);
+        host.Controls.Add(b);
     }
 
     async Task SendRemoteKey(int keyCode, string description)
