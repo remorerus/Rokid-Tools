@@ -93,7 +93,7 @@ internal sealed partial class MainForm
         root.Controls.Add(contentAndMirror, 0, 3);
 
         var leftRoot = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(0), BackColor = BackColor };
-        leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 144));
+        leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 226));
         leftRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 184));
         contentAndMirror.Panel1.Controls.Add(leftRoot);
