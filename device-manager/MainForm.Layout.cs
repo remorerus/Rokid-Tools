@@ -109,12 +109,38 @@ internal sealed partial class MainForm
             Dock = DockStyle.Fill,
             Orientation = Orientation.Horizontal,
             SplitterWidth = 7,
-            SplitterDistance = 156,
-            Panel1MinSize = 96,
-            Panel2MinSize = 220,
+            // Do not set SplitterDistance or panel minimums before the control
+            // receives its final layout size. WinForms validates these values
+            // against a zero-sized SplitContainer during form construction.
             BackColor = Color.FromArgb(55, 55, 55)
         };
         leftRoot.Controls.Add(workspaceVertical, 0, 0);
+
+        // Apply splitter constraints only after the form has been shown and
+        // the docked SplitContainer has a real client size.
+        Shown += (_, _) =>
+        {
+            if (workspaceVertical.IsDisposed || !workspaceVertical.IsHandleCreated)
+                return;
+
+            var availableHeight = workspaceVertical.ClientSize.Height - workspaceVertical.SplitterWidth;
+            const int panel1Minimum = 96;
+            const int panel2Minimum = 220;
+
+            if (availableHeight < panel1Minimum + panel2Minimum)
+            {
+                // Small/early layouts: keep startup safe and let the user resize later.
+                workspaceVertical.Panel1MinSize = 0;
+                workspaceVertical.Panel2MinSize = 0;
+                workspaceVertical.SplitterDistance = Math.Max(0, availableHeight / 2);
+                return;
+            }
+
+            workspaceVertical.Panel1MinSize = panel1Minimum;
+            workspaceVertical.Panel2MinSize = panel2Minimum;
+            var maximumDistance = availableHeight - panel2Minimum;
+            workspaceVertical.SplitterDistance = Math.Clamp(156, panel1Minimum, maximumDistance);
+        };
 
         var commandGroups = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, BackColor = BackColor, Padding = new Padding(0, 2, 0, 5) };
         for (var i = 0; i < 5; i++) commandGroups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
