@@ -97,9 +97,10 @@ internal sealed partial class MainForm
         };
         root.Controls.Add(contentAndMirror, 0, 3);
 
-        var leftRoot = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(0), BackColor = BackColor };
+        var leftRoot = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(0), BackColor = BackColor };
         leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 226));
         leftRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 176));
         contentAndMirror.Panel1.Controls.Add(leftRoot);
 
         var commandGroups = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, BackColor = BackColor, Padding = new Padding(0, 2, 0, 5) };
@@ -189,9 +190,30 @@ internal sealed partial class MainForm
         screenHost.Dock = DockStyle.Fill;
         screenHost.BackColor = Color.Black;
         contentAndMirror.Panel2.Controls.Add(screenFrame);
-        // Журнал продолжает записываться в файл, но не занимает место в рабочем интерфейсе.
+        // Нижняя консоль RGRV101DC находится под левой рабочей областью.
+        // Правая панель scrcpy остаётся продолжением всей левой колонки и занимает ту же полную высоту.
+        var consolePanel = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2,
+            BackColor = Color.FromArgb(16, 16, 16), Padding = new Padding(0, 4, 0, 0)
+        };
+        consolePanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        consolePanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        consolePanel.Controls.Add(new Label
+        {
+            Text = "КОНСОЛЬ RGRV101DC  •  ЖУРНАЛ РАБОТЫ",
+            Dock = DockStyle.Fill, ForeColor = Color.Gainsboro,
+            Font = new Font("Segoe UI Semibold", 8.5F),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(7, 0, 0, 0)
+        }, 0, 0);
         log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical;
-        log.Visible = false;
+        log.Dock = DockStyle.Fill; log.Visible = true;
+        log.BackColor = Color.FromArgb(12, 12, 12); log.ForeColor = Color.Gainsboro;
+        log.BorderStyle = BorderStyle.FixedSingle; log.Font = new Font("Consolas", 8.5F);
+        log.WordWrap = false;
+        consolePanel.Controls.Add(log, 0, 1);
+        leftRoot.Controls.Add(consolePanel, 0, 2);
         shellTabs.SelectedTab = managerPage;
 
         status.Dock = DockStyle.Fill; status.ForeColor = Color.Silver; status.TextAlign = ContentAlignment.MiddleLeft;
@@ -200,7 +222,7 @@ internal sealed partial class MainForm
         RefreshSaved();
         WriteLog(File.Exists(adb) ? "ADB найден: " + adb : "ADB не найден. Ожидается platform-tools рядом с программой.");
         WriteLog("Профили устройств хранятся локально в " + dataDir);
-        WriteLog("Экран scrcpy отображается в рабочей области; журнал ведётся в файл без отдельной консоли.");
+        WriteLog("Консоль RGRV101DC отображается внизу левой рабочей области; scrcpy открывается справа как её продолжение.");
         WriteLog("Верхний список показывает подключённые устройства; все ADB-действия используют выбранную строку.");
     }
 }
