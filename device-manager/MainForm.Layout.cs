@@ -1,0 +1,188 @@
+namespace RGRV101DC;
+
+internal sealed partial class MainForm
+{
+    void BuildUiRedesigned()
+    {
+        Text = "RGRV101DC — Rokid Control Center";
+        Width = 1500; Height = 940; MinimumSize = new Size(1120, 780);
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = Color.FromArgb(10, 10, 10); ForeColor = Color.White;
+        Font = new Font("Segoe UI", 9F);
+
+        shellTabs.Dock = DockStyle.Fill;
+        shellTabs.Appearance = TabAppearance.Normal;
+        shellTabs.SizeMode = TabSizeMode.Fixed;
+        shellTabs.ItemSize = new Size(150, 28);
+        hiRokidPage = new TabPage("Hi Rokid") { BackColor = Color.FromArgb(10, 10, 10), ForeColor = Color.White };
+        var managerPage = new TabPage("RGRV101DC") { BackColor = Color.FromArgb(10, 10, 10), ForeColor = Color.White };
+        shellTabs.TabPages.Add(managerPage);
+        shellTabs.TabPages.Add(hiRokidPage);
+        Controls.Add(shellTabs);
+
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(9), ColumnCount = 1, RowCount = 5, BackColor = BackColor };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
+        managerPage.Controls.Add(root);
+
+        var header = new Panel { Dock = DockStyle.Fill, BackColor = BackColor };
+        header.Controls.Add(new Label { Text = "RGRV101DC", Font = new Font("Segoe UI Semibold", 17), AutoSize = true, ForeColor = Color.White, Location = new Point(0, 3) });
+        header.Controls.Add(new Label { Text = "ROKID CONTROL CENTER  •  ADB  •  scrcpy  •  APK  •  диагностика", AutoSize = true, ForeColor = Color.Silver, Location = new Point(165, 14) });
+        var openHiRokid = new Button { Text = "HI ROKID", Width = 105, Height = 30, Anchor = AnchorStyles.Top | AnchorStyles.Right, Location = new Point(Width - 160, 4), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(30, 65, 95), ForeColor = Color.White };
+        openHiRokid.Click += (_, _) => shellTabs.SelectedTab = hiRokidPage;
+        header.Controls.Add(openHiRokid);
+        root.Controls.Add(header, 0, 0);
+
+        var menu = new MenuStrip { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 24, 24), ForeColor = Color.White, Padding = new Padding(4, 2, 0, 2) };
+        var fileMenu = new ToolStripMenuItem("Файл");
+        fileMenu.DropDownItems.Add("Экспорт журнала TXT", null, (_, _) => ExportText());
+        fileMenu.DropDownItems.Add("Экспорт диагностики JSON", null, (_, _) => ExportJson());
+        fileMenu.DropDownItems.Add(new ToolStripSeparator());
+        fileMenu.DropDownItems.Add("Выход", null, (_, _) => Close());
+        var viewMenu = new ToolStripMenuItem("Вид");
+        viewMenu.DropDownItems.Add("Открыть экран", null, (_, _) => StartScrcpy());
+        viewMenu.DropDownItems.Add("Открепить экран", null, (_, _) => DetachScrcpy());
+        viewMenu.DropDownItems.Add("Закрепить экран", null, (_, _) => AttachScrcpy());
+        viewMenu.DropDownItems.Add("Закрыть экран", null, (_, _) => StopScrcpy(true));
+        var toolsMenu = new ToolStripMenuItem("Инструменты");
+        toolsMenu.DropDownItems.Add("Быстрые команды", null, (_, _) => ShowQuickCommands());
+        toolsMenu.DropDownItems.Add("PowerShell", null, (_, _) => OpenPowerShell());
+        toolsMenu.DropDownItems.Add("Путь PowerShell", null, (_, _) => ChoosePowerShellDirectory());
+        var settingsMenu = new ToolStripMenuItem("Настройки");
+        settingsMenu.DropDownItems.Add("Системные настройки очков", null, async (_, _) => await RunQuickCommand("Системные настройки", "android.settings.SETTINGS"));
+        var helpMenu = new ToolStripMenuItem("Справка");
+        helpMenu.DropDownItems.Add("О RGRV101DC", null, (_, _) => MessageBox.Show(this, "RGRV101DC — Rokid Control Center", "О программе"));
+        menu.Items.AddRange(new ToolStripItem[] { fileMenu, viewMenu, toolsMenu, settingsMenu, helpMenu });
+        root.Controls.Add(menu, 0, 1);
+
+        var deviceArea = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Color.FromArgb(16, 16, 16), Padding = new Padding(0, 3, 0, 3) };
+        deviceArea.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 72));
+        deviceArea.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
+        var connectedPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(5, 0, 5, 0) };
+        connectedPanel.Controls.Add(new Label { Text = "ПОДКЛЮЧЁННЫЕ УСТРОЙСТВА  ·  выберите ADB target", Dock = DockStyle.Top, Height = 20, ForeColor = Color.Gainsboro, Font = new Font("Segoe UI Semibold", 8.5F) });
+        grid.Dock = DockStyle.Fill; grid.BackgroundColor = Color.FromArgb(14, 14, 14);
+        grid.BorderStyle = BorderStyle.FixedSingle; grid.GridColor = Color.FromArgb(55, 55, 55);
+        grid.EnableHeadersVisualStyles = false; grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(35, 35, 35);
+        grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.White; grid.DefaultCellStyle.BackColor = Color.FromArgb(18, 18, 18);
+        grid.DefaultCellStyle.ForeColor = Color.White; grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(35, 75, 105);
+        grid.DefaultCellStyle.SelectionForeColor = Color.White; grid.RowHeadersVisible = false;
+        grid.AllowUserToAddRows = false; grid.ReadOnly = true; grid.MultiSelect = false;
+        grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        grid.Height = 75;
+        foreach (var c in new[] { "Устройство", "Состояние", "Подключение" }) grid.Columns.Add(c, c);
+        connectedPanel.Controls.Add(grid);
+        var savedPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(5, 0, 5, 0) };
+        savedPanel.Controls.Add(new Label { Text = "СОХРАНЁННЫЕ ПРОФИЛИ", Dock = DockStyle.Top, Height = 20, ForeColor = Color.Gainsboro, Font = new Font("Segoe UI Semibold", 8.5F) });
+        savedList.Dock = DockStyle.Fill; savedList.BackColor = Color.FromArgb(18, 18, 18);
+        savedList.ForeColor = Color.White; savedList.BorderStyle = BorderStyle.FixedSingle;
+        savedPanel.Controls.Add(savedList);
+        deviceArea.Controls.Add(connectedPanel, 0, 0);
+        deviceArea.Controls.Add(savedPanel, 1, 0);
+        root.Controls.Add(deviceArea, 0, 2);
+
+        contentAndMirror = new SplitContainer
+        {
+            Dock = DockStyle.Fill, Orientation = Orientation.Vertical, SplitterWidth = 7,
+            Panel1MinSize = 570, Panel2MinSize = 320, Panel2Collapsed = true,
+            BackColor = Color.FromArgb(55, 55, 55)
+        };
+        root.Controls.Add(contentAndMirror, 0, 3);
+
+        var leftRoot = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(0), BackColor = BackColor };
+        leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 144));
+        leftRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 184));
+        contentAndMirror.Panel1.Controls.Add(leftRoot);
+
+        var commandGroups = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, BackColor = BackColor, Padding = new Padding(0, 2, 0, 5) };
+        for (var i = 0; i < 5; i++) commandGroups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
+        leftRoot.Controls.Add(commandGroups, 0, 0);
+
+        Panel MakeGroup(string title, Color accent)
+        {
+            var card = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(20, 20, 20), Padding = new Padding(7), Margin = new Padding(3) };
+            card.Controls.Add(new Label { Text = title, Dock = DockStyle.Top, Height = 23, ForeColor = accent, Font = new Font("Segoe UI Semibold", 9F) });
+            var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = false, WrapContents = true, Padding = new Padding(0, 2, 0, 0), BackColor = card.BackColor };
+            card.Controls.Add(flow);
+            commandGroups.Controls.Add(card);
+            return card;
+        }
+        FlowLayoutPanel GroupFlow(Panel card) => card.Controls.OfType<FlowLayoutPanel>().First();
+        void GroupButton(Panel card, string caption, Action action)
+        {
+            var b = new Button { Text = caption, AutoSize = false, Width = 126, Height = 27, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(38, 38, 38), ForeColor = Color.White, Font = new Font("Segoe UI", 8F), Margin = new Padding(0, 0, 4, 4), Padding = new Padding(2) };
+            b.FlatAppearance.BorderColor = Color.FromArgb(68, 68, 68);
+            b.Click += (_, _) => action();
+            GroupFlow(card).Controls.Add(b);
+        }
+
+        var logs = MakeGroup("LOGCAT / ЖУРНАЛЫ", Color.FromArgb(105, 190, 235));
+        GroupButton(logs, "Запустить Logcat", StartLogcat);
+        GroupButton(logs, "Остановить Logcat", () => StopLogcat(true));
+        GroupButton(logs, "Сохранить TXT", ExportText);
+        GroupButton(logs, "Экспорт JSON", ExportJson);
+        GroupButton(logs, "Выделить журнал", SelectAllLog);
+        GroupButton(logs, "Копировать журнал", CopyLog);
+
+        var connections = MakeGroup("СОЕДИНЕНИЯ", Color.FromArgb(100, 205, 155));
+        GroupButton(connections, "Обновить устройства", async () => await RefreshDevices());
+        GroupButton(connections, "Новое сопряжение", PairNew);
+        GroupButton(connections, "Подключить сохранённое", async () => await ConnectSaved());
+        GroupButton(connections, "Забыть профиль", Forget);
+        GroupButton(connections, "Сохранить выбранное", SaveCurrent);
+
+        var quick = MakeGroup("БЫСТРЫЕ / НАСТРОЙКИ", Color.FromArgb(230, 190, 105));
+        GroupButton(quick, "Быстрые команды", ShowQuickCommands);
+        GroupButton(quick, "Системные настройки", async () => await RunQuickCommand("Системные настройки", "android.settings.SETTINGS"));
+
+        var power = MakeGroup("POWERSHELL / ADB", Color.FromArgb(190, 155, 230));
+        GroupButton(power, "Команды PowerShell", OpenPowerShell);
+        GroupButton(power, "Путь PowerShell", ChoosePowerShellDirectory);
+        GroupButton(power, "Выключить очки (ADB)", async () => await RunDevicePowerCommand(true));
+        GroupButton(power, "Перезагрузить очки (ADB)", async () => await RunDevicePowerCommand(false));
+
+        var screen = MakeGroup("ЭКРАН", Color.FromArgb(235, 145, 125));
+        GroupButton(screen, "Открыть экран", StartScrcpy);
+        GroupButton(screen, "Закрыть экран", () => StopScrcpy(true));
+        GroupButton(screen, "Открепить экран", DetachScrcpy);
+        GroupButton(screen, "Закрепить экран", AttachScrcpy);
+
+        workspaceTabs.Dock = DockStyle.Fill;
+        workspaceTabs.Appearance = TabAppearance.Normal;
+        workspaceTabs.SizeMode = TabSizeMode.Normal;
+        leftRoot.Controls.Add(workspaceTabs, 0, 1);
+        BuildAppsTab();
+        BuildRemoteControlTab();
+        BuildAiuiTab();
+        BuildFilesTab();
+        BuildControlsTab();
+        BuildDiagnosticsTab();
+        BuildHiRokidWorkspace(hiRokidPage);
+
+        var consolePanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(12, 12, 12), Padding = new Padding(5, 3, 5, 2) };
+        consolePanel.Controls.Add(new Label { Text = "КОНСОЛЬ / ЖУРНАЛ РАБОТЫ", Dock = DockStyle.Top, Height = 21, ForeColor = Color.Gainsboro, Font = new Font("Segoe UI Semibold", 9F) });
+        log.Dock = DockStyle.Fill; log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical;
+        log.BackColor = Color.FromArgb(5, 5, 5); log.ForeColor = Color.Gainsboro;
+        log.BorderStyle = BorderStyle.FixedSingle; log.Font = new Font("Consolas", 8.5F);
+        consolePanel.Controls.Add(log);
+        leftRoot.Controls.Add(consolePanel, 0, 2);
+
+        screenHost.Dock = DockStyle.Fill;
+        screenHost.BackColor = Color.Black;
+        contentAndMirror.Panel2.Controls.Add(screenHost);
+        shellTabs.SelectedTab = managerPage;
+
+        status.Dock = DockStyle.Fill; status.ForeColor = Color.Silver; status.TextAlign = ContentAlignment.MiddleLeft;
+        root.Controls.Add(status, 0, 4);
+
+        RefreshSaved();
+        WriteLog(File.Exists(adb) ? "ADB найден: " + adb : "ADB не найден. Ожидается platform-tools рядом с программой.");
+        WriteLog("Профили устройств хранятся локально в " + dataDir);
+        WriteLog("scrcpy встроен справа на высоту основной рабочей области; при откреплении правая колонка сворачивается.");
+        WriteLog("Верхний список показывает подключённые устройства; все ADB-действия используют выбранную строку.");
+    }
+}
