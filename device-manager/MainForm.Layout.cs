@@ -104,18 +104,8 @@ internal sealed partial class MainForm
         leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
         contentAndMirror.Panel1.Controls.Add(leftRoot);
 
-        // Main work area: a dedicated scalable remote-control panel on the left
-        // and one tab-free direct-access workspace on the right.
-        var mainWorkspace = new SplitContainer
-        {
-            Dock = DockStyle.Fill,
-            Orientation = Orientation.Vertical,
-            SplitterWidth = 7,
-            BackColor = Color.FromArgb(55, 55, 55)
-        };
-        leftRoot.Controls.Add(mainWorkspace, 0, 0);
-        SetInitialSplitterDistance(mainWorkspace, 360, 260, 520);
-
+        // All tab-free tools occupy the left workspace. The remote control is
+        // deliberately kept out of this column and docked immediately beside scrcpy.
         var remoteHost = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 17, 17) };
         var directAccessScroll = new Panel
         {
@@ -124,8 +114,7 @@ internal sealed partial class MainForm
             BackColor = Color.FromArgb(12, 12, 12),
             Padding = new Padding(3)
         };
-        mainWorkspace.Panel1.Controls.Add(remoteHost);
-        mainWorkspace.Panel2.Controls.Add(directAccessScroll);
+        leftRoot.Controls.Add(directAccessScroll, 0, 0);
 
         var directStack = new FlowLayoutPanel
         {
@@ -354,7 +343,22 @@ internal sealed partial class MainForm
         screenFrame.Controls.Add(screenHeader);
         screenHost.Dock = DockStyle.Fill;
         screenHost.BackColor = Color.Black;
-        contentAndMirror.Panel2.Controls.Add(screenFrame);
+
+        // Right-side dock: remote control sits directly beside the glasses display.
+        // The control panel is on the left of scrcpy so it is the closest control
+        // surface to the main workspace while remaining adjacent to the live screen.
+        var screenAndRemote = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Vertical,
+            SplitterWidth = 7,
+            BackColor = Color.FromArgb(55, 55, 55)
+        };
+        contentAndMirror.Panel2.Controls.Add(screenAndRemote);
+        screenAndRemote.Panel1.Controls.Add(remoteHost);
+        screenAndRemote.Panel2.Controls.Add(screenFrame);
+        SetInitialSplitterDistance(screenAndRemote, 280, 220, 300);
+        SetInitialSplitterDistance(contentAndMirror, 900, 650, 520);
         // Нижняя консоль RGRV101DC находится под левой рабочей областью.
         // Правая панель scrcpy остаётся продолжением всей левой колонки и занимает ту же полную высоту.
         var consolePanel = new TableLayoutPanel
