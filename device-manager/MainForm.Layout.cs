@@ -97,10 +97,9 @@ internal sealed partial class MainForm
         };
         root.Controls.Add(contentAndMirror, 0, 3);
 
-        var leftRoot = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(0), BackColor = BackColor };
+        var leftRoot = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(0), BackColor = BackColor };
         leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 226));
         leftRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 184));
         contentAndMirror.Panel1.Controls.Add(leftRoot);
 
         var commandGroups = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, BackColor = BackColor, Padding = new Padding(0, 2, 0, 5) };
@@ -177,17 +176,22 @@ internal sealed partial class MainForm
         BuildDiagnosticsTab();
         BuildHiRokidWorkspace(hiRokidPage);
 
-        var consolePanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(12, 12, 12), Padding = new Padding(5, 3, 5, 2) };
-        consolePanel.Controls.Add(new Label { Text = "КОНСОЛЬ / ЖУРНАЛ РАБОТЫ", Dock = DockStyle.Top, Height = 21, ForeColor = Color.Gainsboro, Font = new Font("Segoe UI Semibold", 9F) });
-        log.Dock = DockStyle.Fill; log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical;
-        log.BackColor = Color.FromArgb(5, 5, 5); log.ForeColor = Color.Gainsboro;
-        log.BorderStyle = BorderStyle.FixedSingle; log.Font = new Font("Consolas", 8.5F);
-        consolePanel.Controls.Add(log);
-        leftRoot.Controls.Add(consolePanel, 0, 2);
-
+        // Рабочая область scrcpy — только изображение экрана, без видимой консоли.
+        var screenFrame = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(20, 20, 20), Padding = new Padding(1) };
+        var screenHeader = new Panel { Dock = DockStyle.Top, Height = 32, BackColor = Color.FromArgb(32, 32, 32) };
+        screenHeader.Controls.Add(new Label { Text = "ЭКРАН ОЧКОВ  •  scrcpy", Dock = DockStyle.Fill, ForeColor = Color.Gainsboro, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(9, 0, 0, 0) });
+        var detachScreen = new Button { Text = "Открепить", Dock = DockStyle.Right, Width = 105, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(45, 45, 45), ForeColor = Color.White };
+        detachScreen.FlatAppearance.BorderColor = Color.FromArgb(75, 75, 75);
+        detachScreen.Click += (_, _) => DetachScrcpy();
+        screenHeader.Controls.Add(detachScreen);
+        screenFrame.Controls.Add(screenHost);
+        screenFrame.Controls.Add(screenHeader);
         screenHost.Dock = DockStyle.Fill;
         screenHost.BackColor = Color.Black;
-        contentAndMirror.Panel2.Controls.Add(screenHost);
+        contentAndMirror.Panel2.Controls.Add(screenFrame);
+        // Журнал продолжает записываться в файл, но не занимает место в рабочем интерфейсе.
+        log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical;
+        log.Visible = false;
         shellTabs.SelectedTab = managerPage;
 
         status.Dock = DockStyle.Fill; status.ForeColor = Color.Silver; status.TextAlign = ContentAlignment.MiddleLeft;
@@ -196,7 +200,7 @@ internal sealed partial class MainForm
         RefreshSaved();
         WriteLog(File.Exists(adb) ? "ADB найден: " + adb : "ADB не найден. Ожидается platform-tools рядом с программой.");
         WriteLog("Профили устройств хранятся локально в " + dataDir);
-        WriteLog("scrcpy встроен справа на высоту основной рабочей области; при откреплении правая колонка сворачивается.");
+        WriteLog("Экран scrcpy отображается в рабочей области; журнал ведётся в файл без отдельной консоли.");
         WriteLog("Верхний список показывает подключённые устройства; все ADB-действия используют выбранную строку.");
     }
 }
