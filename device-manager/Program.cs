@@ -964,8 +964,6 @@ internal sealed partial class MainForm : Form
             }
             scrcpyOriginalStyle = GetWindowLongPtr(scrcpyWindow, GWL_STYLE).ToInt64();
             AttachScrcpy();
-            contentAndMirror.Panel2Collapsed = false;
-            contentAndMirror.SplitterDistance = Math.Clamp((int)(contentAndMirror.ClientSize.Width * 0.62), contentAndMirror.Panel1MinSize, Math.Max(contentAndMirror.Panel1MinSize, contentAndMirror.ClientSize.Width - contentAndMirror.Panel2MinSize - contentAndMirror.SplitterWidth));
             WriteLog("[SCRCPY] Окно встроено в правую панель RGRV101DC для " + d.Serial + ".");
             status.Text = "Экран очков открыт внутри RGRV101DC.";
         }
@@ -1005,6 +1003,20 @@ internal sealed partial class MainForm : Form
         movingScrcpyWindow = true;
         try
         {
+            // Сначала раскрываем область экрана и даём WinForms выполнить layout,
+            // только затем переносим нативное окно scrcpy в её дочернюю поверхность.
+            contentAndMirror.Panel2Collapsed = false;
+            contentAndMirror.PerformLayout();
+            screenHost.PerformLayout();
+            if (screenHost.ClientSize.Width < 80 || screenHost.ClientSize.Height < 80)
+            {
+                contentAndMirror.SplitterDistance = Math.Clamp((int)(contentAndMirror.ClientSize.Width * 0.62),
+                    contentAndMirror.Panel1MinSize,
+                    Math.Max(contentAndMirror.Panel1MinSize, contentAndMirror.ClientSize.Width - contentAndMirror.Panel2MinSize - contentAndMirror.SplitterWidth));
+                contentAndMirror.PerformLayout();
+                screenHost.PerformLayout();
+            }
+
             ShowWindow(scrcpyWindow, SW_HIDE);
             SetParent(scrcpyWindow, screenHost.Handle);
             var childStyle = (scrcpyOriginalStyle & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) | WS_CHILD | WS_VISIBLE;
@@ -1014,11 +1026,9 @@ internal sealed partial class MainForm : Form
             ShowWindow(scrcpyWindow, SW_SHOW);
             screenHost.Resize -= ScreenHostResize;
             screenHost.Resize += ScreenHostResize;
-            contentAndMirror.Panel2Collapsed = false;
-            contentAndMirror.SplitterDistance = Math.Max(contentAndMirror.Panel1MinSize, (int)(contentAndMirror.ClientSize.Width * 0.62));
             screenHost.Invalidate();
-            WriteLog("[SCRCPY] Закреплён справа внутри RGRV101DC; заголовок скрыт.");
-            status.Text = "Экран закреплён справа в RGRV101DC.";
+            WriteLog("[SCRCPY] Встроен в рабочую область RGRV101DC; заголовок и кнопка открепления находятся над изображением.");
+            status.Text = "Экран очков открыт внутри RGRV101DC.";
         }
         finally { movingScrcpyWindow = false; }
     }
