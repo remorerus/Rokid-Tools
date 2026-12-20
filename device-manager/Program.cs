@@ -76,7 +76,7 @@ internal sealed partial class MainForm : Form
             @"C:\platform-tools\adb.exe"
         }.FirstOrDefault(File.Exists) ?? Path.Combine(AppContext.BaseDirectory, "platform-tools", "adb.exe");
         LoadSaved();
-        BuildUi();
+        BuildUiRedesigned();
         Shown += async (_, _) => await RefreshDevices();
         FormClosing += (_, _) =>
         {
