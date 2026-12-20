@@ -1039,15 +1039,14 @@ internal sealed partial class MainForm : Form
             // только затем переносим нативное окно scrcpy в её дочернюю поверхность.
             contentAndMirror.Panel2Collapsed = false;
             contentAndMirror.PerformLayout();
+            // Keep the left workspace (including its console) usable while reserving
+            // the right-hand continuation for the Rokid display.
+            var availableWidth = contentAndMirror.ClientSize.Width - contentAndMirror.SplitterWidth;
+            var maxLeftWidth = Math.Max(contentAndMirror.Panel1MinSize, availableWidth - contentAndMirror.Panel2MinSize);
+            contentAndMirror.SplitterDistance = Math.Clamp((int)(availableWidth * 0.62),
+                contentAndMirror.Panel1MinSize, maxLeftWidth);
+            contentAndMirror.PerformLayout();
             screenHost.PerformLayout();
-            if (screenHost.ClientSize.Width < 80 || screenHost.ClientSize.Height < 80)
-            {
-                contentAndMirror.SplitterDistance = Math.Clamp((int)(contentAndMirror.ClientSize.Width * 0.62),
-                    contentAndMirror.Panel1MinSize,
-                    Math.Max(contentAndMirror.Panel1MinSize, contentAndMirror.ClientSize.Width - contentAndMirror.Panel2MinSize - contentAndMirror.SplitterWidth));
-                contentAndMirror.PerformLayout();
-                screenHost.PerformLayout();
-            }
 
             ShowWindow(scrcpyWindow, SW_HIDE);
             SetParent(scrcpyWindow, screenHost.Handle);
