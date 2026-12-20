@@ -23,7 +23,7 @@ internal sealed partial class MainForm
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(9), ColumnCount = 1, RowCount = 5, BackColor = BackColor };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 43));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 104));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 122));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
         managerPage.Controls.Add(root);
@@ -61,8 +61,10 @@ internal sealed partial class MainForm
         var deviceArea = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Color.FromArgb(16, 16, 16), Padding = new Padding(0, 3, 0, 3) };
         deviceArea.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 72));
         deviceArea.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
-        var connectedPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(5, 0, 5, 0) };
-        connectedPanel.Controls.Add(new Label { Text = "ПОДКЛЮЧЁННЫЕ УСТРОЙСТВА  ·  выберите ADB target", Dock = DockStyle.Top, Height = 20, ForeColor = Color.Gainsboro, Font = new Font("Segoe UI Semibold", 8.5F) });
+        var connectedPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(5, 0, 5, 0), BackColor = Color.FromArgb(16, 16, 16) };
+        connectedPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+        connectedPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        connectedPanel.Controls.Add(new Label { Text = "ПОДКЛЮЧЁННЫЕ УСТРОЙСТВА  ·  выберите ADB target", Dock = DockStyle.Fill, ForeColor = Color.Gainsboro, Font = new Font("Segoe UI Semibold", 8.5F), TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
         grid.Dock = DockStyle.Fill; grid.BackgroundColor = Color.FromArgb(14, 14, 14);
         grid.BorderStyle = BorderStyle.FixedSingle; grid.GridColor = Color.FromArgb(55, 55, 55);
         grid.EnableHeadersVisualStyles = false; grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(35, 35, 35);
@@ -72,14 +74,16 @@ internal sealed partial class MainForm
         grid.AllowUserToAddRows = false; grid.ReadOnly = true; grid.MultiSelect = false;
         grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        grid.Height = 75;
+        grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
         foreach (var c in new[] { "Устройство", "Состояние", "Подключение" }) grid.Columns.Add(c, c);
-        connectedPanel.Controls.Add(grid);
-        var savedPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(5, 0, 5, 0) };
-        savedPanel.Controls.Add(new Label { Text = "СОХРАНЁННЫЕ ПРОФИЛИ", Dock = DockStyle.Top, Height = 20, ForeColor = Color.Gainsboro, Font = new Font("Segoe UI Semibold", 8.5F) });
+        connectedPanel.Controls.Add(grid, 0, 1);
+        var savedPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(5, 0, 5, 0), BackColor = Color.FromArgb(16, 16, 16) };
+        savedPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+        savedPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        savedPanel.Controls.Add(new Label { Text = "СОХРАНЁННЫЕ ПРОФИЛИ", Dock = DockStyle.Fill, ForeColor = Color.Gainsboro, Font = new Font("Segoe UI Semibold", 8.5F), TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
         savedList.Dock = DockStyle.Fill; savedList.BackColor = Color.FromArgb(18, 18, 18);
         savedList.ForeColor = Color.White; savedList.BorderStyle = BorderStyle.FixedSingle;
-        savedPanel.Controls.Add(savedList);
+        savedPanel.Controls.Add(savedList, 0, 1);
         deviceArea.Controls.Add(connectedPanel, 0, 0);
         deviceArea.Controls.Add(savedPanel, 1, 0);
         root.Controls.Add(deviceArea, 0, 2);
@@ -106,19 +110,28 @@ internal sealed partial class MainForm
         Panel MakeGroup(string title, Color accent)
         {
             var card = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(20, 20, 20), Padding = new Padding(7), Margin = new Padding(3) };
-            card.Controls.Add(new Label { Text = title, Dock = DockStyle.Top, Height = 23, ForeColor = accent, Font = new Font("Segoe UI Semibold", 9F) });
-            var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = false, WrapContents = true, Padding = new Padding(0, 2, 0, 0), BackColor = card.BackColor };
-            card.Controls.Add(flow);
+            var groupLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 4, BackColor = card.BackColor, Padding = new Padding(0) };
+            groupLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            groupLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            groupLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
+            for (var row = 1; row < 4; row++) groupLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+            groupLayout.Controls.Add(new Label { Text = title, Dock = DockStyle.Fill, ForeColor = accent, Font = new Font("Segoe UI Semibold", 9F), TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+            groupLayout.SetColumnSpan(groupLayout.GetControlFromPosition(0, 0)!, 2);
+            card.Controls.Add(groupLayout);
             commandGroups.Controls.Add(card);
             return card;
         }
-        FlowLayoutPanel GroupFlow(Panel card) => card.Controls.OfType<FlowLayoutPanel>().First();
+        TableLayoutPanel GroupLayout(Panel card) => card.Controls.OfType<TableLayoutPanel>().First();
         void GroupButton(Panel card, string caption, Action action)
         {
-            var b = new Button { Text = caption, AutoSize = false, Width = 126, Height = 27, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(38, 38, 38), ForeColor = Color.White, Font = new Font("Segoe UI", 8F), Margin = new Padding(0, 0, 4, 4), Padding = new Padding(2) };
+            var layout = GroupLayout(card);
+            var index = layout.Controls.Count - 1;
+            var row = 1 + index / 2;
+            var column = index % 2;
+            var b = new Button { Text = caption, Dock = DockStyle.Fill, AutoSize = false, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(38, 38, 38), ForeColor = Color.White, Font = new Font("Segoe UI", 8F), Margin = new Padding(2), Padding = new Padding(2), UseVisualStyleBackColor = false };
             b.FlatAppearance.BorderColor = Color.FromArgb(68, 68, 68);
             b.Click += (_, _) => action();
-            GroupFlow(card).Controls.Add(b);
+            layout.Controls.Add(b, column, row);
         }
 
         var logs = MakeGroup("LOGCAT / ЖУРНАЛЫ", Color.FromArgb(105, 190, 235));
