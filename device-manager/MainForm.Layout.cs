@@ -98,9 +98,11 @@ internal sealed partial class MainForm
         root.Controls.Add(contentAndMirror, 0, 3);
 
         var leftRoot = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(0), BackColor = BackColor };
-        leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 226));
+        // Keep the command cards compact so the workspace tabs remain usable at the
+        // normal window size; the bottom console stays visible without stealing pad height.
+        leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 156));
         leftRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 176));
+        leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
         contentAndMirror.Panel1.Controls.Add(leftRoot);
 
         var commandGroups = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, BackColor = BackColor, Padding = new Padding(0, 2, 0, 5) };
@@ -169,11 +171,11 @@ internal sealed partial class MainForm
         workspaceTabs.Appearance = TabAppearance.Normal;
         workspaceTabs.SizeMode = TabSizeMode.Normal;
         leftRoot.Controls.Add(workspaceTabs, 0, 1);
-        BuildAppsTab();
         BuildRemoteControlTab();
-        BuildAiuiTab();
-        BuildFilesTab();
         BuildControlsTab();
+        BuildFilesTab();
+        BuildAppsTab();
+        BuildAiuiTab();
         BuildDiagnosticsTab();
         BuildHiRokidWorkspace(hiRokidPage);
 
