@@ -45,6 +45,8 @@ internal sealed partial class MainForm : Form
     IntPtr scrcpyWindow = IntPtr.Zero;
     long scrcpyOriginalStyle;
     Rectangle preScrcpyBounds;
+    Size scrcpyDisplaySize = Size.Empty;
+    bool scrcpyDetached;
     Form? detachedScrcpyForm;
     Panel? detachedScrcpyHost;
     bool movingScrcpyWindow;
@@ -975,6 +977,9 @@ internal sealed partial class MainForm : Form
                 return;
             }
             scrcpyOriginalStyle = GetWindowLongPtr(scrcpyWindow, GWL_STYLE).ToInt64();
+            var initialWindowRect = new RECT();
+            if (GetWindowRect(scrcpyWindow, out initialWindowRect))
+                scrcpyDisplaySize = new Size(Math.Max(1, initialWindowRect.Right - initialWindowRect.Left), Math.Max(1, initialWindowRect.Bottom - initialWindowRect.Top));
             AttachScrcpy();
             WriteLog("[SCRCPY] Окно встроено в правую панель RGRV101DC для " + d.Serial + ".");
             status.Text = "Экран очков открыт внутри RGRV101DC.";
@@ -1015,6 +1020,13 @@ internal sealed partial class MainForm : Form
         movingScrcpyWindow = true;
         try
         {
+            // При повторном закреплении сохраняем фактический размер отдельного окна.
+            if (scrcpyDetached)
+            {
+                var detachedRect = new RECT();
+                if (GetWindowRect(scrcpyWindow, out detachedRect))
+                    scrcpyDisplaySize = new Size(Math.Max(1, detachedRect.Right - detachedRect.Left), Math.Max(1, detachedRect.Bottom - detachedRect.Top));
+            }
             // Сначала раскрываем область экрана и даём WinForms выполнить layout,
             // только затем переносим нативное окно scrcpy в её дочернюю поверхность.
             contentAndMirror.Panel2Collapsed = false;
@@ -1033,7 +1045,10 @@ internal sealed partial class MainForm : Form
             SetParent(scrcpyWindow, screenHost.Handle);
             var childStyle = (scrcpyOriginalStyle & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) | WS_CHILD | WS_VISIBLE;
             SetWindowLongPtr(scrcpyWindow, GWL_STYLE, new IntPtr(childStyle));
-            SetWindowPos(scrcpyWindow, IntPtr.Zero, 0, 0, Math.Max(1, screenHost.ClientSize.Width), Math.Max(1, screenHost.ClientSize.Height),
+            scrcpyDetached = false;
+            ResizeScrcpyTo(screenHost);
+            SetWindowPos(scrcpyWindow, IntPtr.Zero, GetCenteredScrcpyBounds(screenHost).X, GetCenteredScrcpyBounds(screenHost).Y,
+                GetCenteredScrcpyBounds(screenHost).Width, GetCenteredScrcpyBounds(screenHost).Height,
                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
             ShowWindow(scrcpyWindow, SW_SHOW);
             screenHost.Resize -= ScreenHostResize;
@@ -1058,8 +1073,9 @@ internal sealed partial class MainForm : Form
         {
             var rect = new RECT();
             GetWindowRect(scrcpyWindow, out rect);
-            var width = Math.Max(520, rect.Right - rect.Left);
-            var height = Math.Max(360, rect.Bottom - rect.Top);
+            var width = Math.Max(1, rect.Right - rect.Left);
+            var height = Math.Max(1, rect.Bottom - rect.Top);
+            scrcpyDisplaySize = new Size(width, height);
             ShowWindow(scrcpyWindow, SW_HIDE);
             SetParent(scrcpyWindow, IntPtr.Zero);
             // Restore a real top-level, captioned Windows window. scrcpy is started
@@ -1070,6 +1086,7 @@ internal sealed partial class MainForm : Form
                 SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
             ShowWindow(scrcpyWindow, SW_RESTORE);
             SetForegroundWindow(scrcpyWindow);
+            scrcpyDetached = true;
             if (contentAndMirror != null) contentAndMirror.Panel2Collapsed = true;
             WriteLog("[SCRCPY] Откреплён как самостоятельное окно Windows с заголовком; процесс зеркалирования сохранён.");
             status.Text = "Экран откреплён. RGRV101DC вернулся к прежней компоновке.";
@@ -1079,10 +1096,21 @@ internal sealed partial class MainForm : Form
 
     void ScreenHostResize(object? sender, EventArgs e) => ResizeScrcpyTo(screenHost);
 
+    Rectangle GetCenteredScrcpyBounds(Control host)
+    {
+        var source = scrcpyDisplaySize.IsEmpty ? new Size(800, 600) : scrcpyDisplaySize;
+        var scale = Math.Min(1.0, Math.Min((double)Math.Max(1, host.ClientSize.Width) / source.Width,
+            (double)Math.Max(1, host.ClientSize.Height) / source.Height));
+        var width = Math.Max(1, (int)Math.Round(source.Width * scale));
+        var height = Math.Max(1, (int)Math.Round(source.Height * scale));
+        return new Rectangle((host.ClientSize.Width - width) / 2, (host.ClientSize.Height - height) / 2, width, height);
+    }
+
     void ResizeScrcpyTo(Control host)
     {
-        if (scrcpyWindow == IntPtr.Zero || !IsWindow(scrcpyWindow)) return;
-        SetWindowPos(scrcpyWindow, IntPtr.Zero, 0, 0, Math.Max(1, host.ClientSize.Width), Math.Max(1, host.ClientSize.Height),
+        if (scrcpyWindow == IntPtr.Zero || !IsWindow(scrcpyWindow) || scrcpyDetached) return;
+        var bounds = GetCenteredScrcpyBounds(host);
+        SetWindowPos(scrcpyWindow, IntPtr.Zero, bounds.X, bounds.Y, bounds.Width, bounds.Height,
             SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     }
 
@@ -1102,6 +1130,8 @@ internal sealed partial class MainForm : Form
         var p = scrcpyProcess;
         scrcpyProcess = null;
         scrcpyWindow = IntPtr.Zero;
+        scrcpyDisplaySize = Size.Empty;
+        scrcpyDetached = false;
         try { if (p != null && !p.HasExited) p.Kill(true); p?.Dispose(); }
         catch (Exception ex) { if (writeStatus) WriteLog("[SCRCPY] Ошибка остановки: " + ex.Message); }
         CloseDetachedScrcpyWindow();
