@@ -19,7 +19,7 @@ internal sealed partial class MainForm
         };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
         page.Controls.Add(root);
 
         var heading = new Label
@@ -98,23 +98,23 @@ internal sealed partial class MainForm
 
     void ApplyRemoteControlScale(TableLayoutPanel center, TableLayoutPanel bottom, TableLayoutPanel root, float factor)
     {
-        root.RowStyles[2].Height = Math.Clamp(88f * factor, 64f, 150f);
+        root.RowStyles[2].Height = Math.Clamp(64f * factor, 50f, 110f);
         center.Padding = new Padding(Math.Max(6, (int)Math.Round(12 * factor)));
         foreach (Control control in bottom.Controls)
         {
             if (control is not Button button) continue;
-            button.MinimumSize = new Size(0, (int)Math.Round(58 * factor));
-            button.Font = new Font("Segoe UI Semibold", 16f * factor);
-            var margin = Math.Max(2, (int)Math.Round(5 * factor));
+            button.MinimumSize = new Size(0, (int)Math.Round(40 * factor));
+            button.Font = new Font("Segoe UI Semibold", 12f * factor);
+            var margin = Math.Max(2, (int)Math.Round(4 * factor));
             button.Margin = new Padding(margin);
         }
 
         foreach (Control control in center.Controls)
         {
             if (control is not Button button) continue;
-            var baseSize = button.AccessibleName == "OK" ? 23f : 25f;
+            var baseSize = button.AccessibleName == "OK" ? 27f : 29f;
             button.Font = new Font("Segoe UI Semibold", baseSize * factor);
-            var margin = Math.Max(2, (int)Math.Round(7 * factor));
+            var margin = Math.Max(2, (int)Math.Round(4 * factor));
             button.Margin = new Padding(margin);
         }
     }
