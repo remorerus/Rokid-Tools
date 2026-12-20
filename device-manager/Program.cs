@@ -40,7 +40,6 @@ internal sealed partial class MainForm : Form
     readonly Label status = new();
     readonly string adb;
     string powershellWorkingDirectory = @"C:\platform-tools";
-    int remoteControlScalePercent = 110;
     Process? logcatProcess;
     Process? scrcpyProcess;
     IntPtr scrcpyWindow = IntPtr.Zero;
@@ -429,11 +428,7 @@ internal sealed partial class MainForm : Form
             {
                 var candidate = value.GetString();
                 if (!string.IsNullOrWhiteSpace(candidate)) powershellWorkingDirectory = candidate;
-            }
-            if (document.RootElement.TryGetProperty("remoteControlScalePercent", out var scaleValue) &&
-                scaleValue.TryGetInt32(out var scale))
-                remoteControlScalePercent = Math.Clamp(scale, 100, 160);
-        }
+            }}
         catch { powershellWorkingDirectory = @"C:\platform-tools"; }
     }
 
@@ -441,7 +436,7 @@ internal sealed partial class MainForm : Form
     {
         var path = Path.Combine(dataDir, "settings.json");
         var tmp = path + ".tmp";
-        var settings = new { powershellWorkingDirectory, remoteControlScalePercent };
+        var settings = new { powershellWorkingDirectory };
         File.WriteAllText(tmp, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
         File.Move(tmp, path, true);
     }
