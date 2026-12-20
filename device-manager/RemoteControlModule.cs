@@ -32,20 +32,26 @@ internal sealed partial class MainForm
         };
         root.Controls.Add(heading, 0, 0);
 
+        var padHost = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 17, 17) };
+        root.Controls.Add(padHost, 0, 1);
+
+        // The directional pad is kept square and centered. This prevents wide, flat
+        // button strips when the tab is wider than it is tall.
         var center = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
             ColumnCount = 3,
             RowCount = 3,
             Padding = new Padding(12),
-            BackColor = Color.FromArgb(17, 17, 17)
+            BackColor = Color.FromArgb(17, 17, 17),
+            Margin = new Padding(0)
         };
-        for (var i = 0; i < 3; i++)
-        {
-            center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.333f));
-            center.RowStyles.Add(new RowStyle(SizeType.Percent, 33.333f));
-        }
-        root.Controls.Add(center, 0, 1);
+        center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.333f));
+        center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.333f));
+        center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.334f));
+        center.RowStyles.Add(new RowStyle(SizeType.Percent, 33.333f));
+        center.RowStyles.Add(new RowStyle(SizeType.Percent, 33.333f));
+        center.RowStyles.Add(new RowStyle(SizeType.Percent, 33.334f));
+        padHost.Controls.Add(center);
 
         AddRemotePadButton(center, "▲", 0, 1, 19, "Вверх");
         AddRemotePadButton(center, "◀", 1, 0, 21, "Влево");
@@ -62,14 +68,23 @@ internal sealed partial class MainForm
 
         void ResizeRemotePad()
         {
-            if (!center.IsHandleCreated || center.ClientSize.Width <= 0 || center.ClientSize.Height <= 0) return;
-            // Масштаб зависит от фактического размера области пульта: ширина и высота меняются вместе.
-            var widthFactor = center.ClientSize.Width / 520f;
-            var heightFactor = center.ClientSize.Height / 390f;
-            var factor = Math.Clamp(Math.Min(widthFactor, heightFactor), 0.65f, 1.9f);
+            if (!padHost.IsHandleCreated || padHost.ClientSize.Width <= 0 || padHost.ClientSize.Height <= 0) return;
+
+            // Use one square design surface so every direction button keeps its shape.
+            var side = Math.Max(1, Math.Min(padHost.ClientSize.Width, padHost.ClientSize.Height));
+            if (center.Width != side || center.Height != side)
+            {
+                center.Size = new Size(side, side);
+                center.Location = new Point(
+                    (padHost.ClientSize.Width - side) / 2,
+                    (padHost.ClientSize.Height - side) / 2);
+            }
+
+            var factor = Math.Clamp(side / 390f, 0.65f, 1.9f);
             ApplyRemoteControlScale(center, bottom, root, factor);
         }
 
+        padHost.SizeChanged += (_, _) => ResizeRemotePad();
         center.SizeChanged += (_, _) => ResizeRemotePad();
         root.SizeChanged += (_, _) => ResizeRemotePad();
         page.SizeChanged += (_, _) => ResizeRemotePad();
@@ -83,6 +98,7 @@ internal sealed partial class MainForm
     void ApplyRemoteControlScale(TableLayoutPanel center, TableLayoutPanel bottom, TableLayoutPanel root, float factor)
     {
         root.RowStyles[2].Height = Math.Clamp(88f * factor, 64f, 150f);
+        center.Padding = new Padding(Math.Max(6, (int)Math.Round(12 * factor)));
         foreach (Control control in bottom.Controls)
         {
             if (control is not Button button) continue;
