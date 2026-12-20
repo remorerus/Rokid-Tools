@@ -98,15 +98,27 @@ internal sealed partial class MainForm
         root.Controls.Add(contentAndMirror, 0, 3);
 
         var leftRoot = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(0), BackColor = BackColor };
-// Keep command cards compact. Workspace tabs and the RGRV101DC console are
-// separated by a draggable horizontal splitter for vertical tab-area resizing.
-leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 156));
-leftRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        // The splitter adjusts the command area against the full workspace tab area.
+        // The RGRV101DC console remains a separate fixed-height row below.
+        leftRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
         contentAndMirror.Panel1.Controls.Add(leftRoot);
+
+        var workspaceVertical = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Horizontal,
+            SplitterWidth = 7,
+            SplitterDistance = 156,
+            Panel1MinSize = 96,
+            Panel2MinSize = 220,
+            BackColor = Color.FromArgb(55, 55, 55)
+        };
+        leftRoot.Controls.Add(workspaceVertical, 0, 0);
 
         var commandGroups = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, BackColor = BackColor, Padding = new Padding(0, 2, 0, 5) };
         for (var i = 0; i < 5; i++) commandGroups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
-        leftRoot.Controls.Add(commandGroups, 0, 0);
+        workspaceVertical.Panel1.Controls.Add(commandGroups);
 
         Panel MakeGroup(string title, Color accent)
         {
@@ -169,18 +181,7 @@ leftRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         workspaceTabs.Dock = DockStyle.Fill;
         workspaceTabs.Appearance = TabAppearance.Normal;
         workspaceTabs.SizeMode = TabSizeMode.Normal;
-        var workspaceAndConsole = new SplitContainer
-        {
-            Dock = DockStyle.Fill,
-            Orientation = Orientation.Horizontal,
-            SplitterWidth = 7,
-            SplitterDistance = 402,
-            Panel1MinSize = 180,
-            Panel2MinSize = 85,
-            BackColor = Color.FromArgb(55, 55, 55)
-        };
-        workspaceAndConsole.Panel1.Controls.Add(workspaceTabs);
-        leftRoot.Controls.Add(workspaceAndConsole, 0, 1);
+        workspaceVertical.Panel2.Controls.Add(workspaceTabs);
         BuildRemoteControlTab();
         BuildControlsTab();
         BuildFilesTab();
@@ -225,7 +226,7 @@ leftRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         log.BorderStyle = BorderStyle.FixedSingle; log.Font = new Font("Consolas", 8.5F);
         log.WordWrap = false;
         consolePanel.Controls.Add(log, 0, 1);
-        workspaceAndConsole.Panel2.Controls.Add(consolePanel);
+        leftRoot.Controls.Add(consolePanel, 0, 1);
         shellTabs.SelectedTab = managerPage;
 
         status.Dock = DockStyle.Fill; status.ForeColor = Color.Silver; status.TextAlign = ContentAlignment.MiddleLeft;
