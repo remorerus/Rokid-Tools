@@ -87,7 +87,8 @@ internal sealed partial class MainForm
         contentAndMirror = new SplitContainer
         {
             Dock = DockStyle.Fill, Orientation = Orientation.Vertical, SplitterWidth = 7,
-            Panel1MinSize = 570, Panel2MinSize = 320, Panel2Collapsed = true,
+            // Min sizes are applied only after the SplitContainer has a real layout size.
+            Panel2Collapsed = true,
             BackColor = Color.FromArgb(55, 55, 55)
         };
         root.Controls.Add(contentAndMirror, 0, 3);
