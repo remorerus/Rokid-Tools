@@ -97,12 +97,11 @@ internal sealed partial class MainForm
         };
         root.Controls.Add(contentAndMirror, 0, 3);
 
-        var leftRoot = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(0), BackColor = BackColor };
-        // Keep the command cards compact so the workspace tabs remain usable at the
-        // normal window size; the bottom console stays visible without stealing pad height.
-        leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 156));
-        leftRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
+        var leftRoot = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(0), BackColor = BackColor };
+// Keep command cards compact. Workspace tabs and the RGRV101DC console are
+// separated by a draggable horizontal splitter for vertical tab-area resizing.
+leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 156));
+leftRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         contentAndMirror.Panel1.Controls.Add(leftRoot);
 
         var commandGroups = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, BackColor = BackColor, Padding = new Padding(0, 2, 0, 5) };
@@ -170,7 +169,18 @@ internal sealed partial class MainForm
         workspaceTabs.Dock = DockStyle.Fill;
         workspaceTabs.Appearance = TabAppearance.Normal;
         workspaceTabs.SizeMode = TabSizeMode.Normal;
-        leftRoot.Controls.Add(workspaceTabs, 0, 1);
+        var workspaceAndConsole = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Horizontal,
+            SplitterWidth = 7,
+            SplitterDistance = 402,
+            Panel1MinSize = 180,
+            Panel2MinSize = 85,
+            BackColor = Color.FromArgb(55, 55, 55)
+        };
+        workspaceAndConsole.Panel1.Controls.Add(workspaceTabs);
+        leftRoot.Controls.Add(workspaceAndConsole, 0, 1);
         BuildRemoteControlTab();
         BuildControlsTab();
         BuildFilesTab();
@@ -215,7 +225,7 @@ internal sealed partial class MainForm
         log.BorderStyle = BorderStyle.FixedSingle; log.Font = new Font("Consolas", 8.5F);
         log.WordWrap = false;
         consolePanel.Controls.Add(log, 0, 1);
-        leftRoot.Controls.Add(consolePanel, 0, 2);
+        workspaceAndConsole.Panel2.Controls.Add(consolePanel);
         shellTabs.SelectedTab = managerPage;
 
         status.Dock = DockStyle.Fill; status.ForeColor = Color.Silver; status.TextAlign = ContentAlignment.MiddleLeft;
