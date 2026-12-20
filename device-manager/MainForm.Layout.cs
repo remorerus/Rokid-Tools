@@ -104,47 +104,98 @@ internal sealed partial class MainForm
         leftRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 132));
         contentAndMirror.Panel1.Controls.Add(leftRoot);
 
-        var workspaceVertical = new SplitContainer
+        // Main work area: a dedicated scalable remote-control panel on the left
+        // and one tab-free direct-access workspace on the right.
+        var mainWorkspace = new SplitContainer
         {
             Dock = DockStyle.Fill,
-            Orientation = Orientation.Horizontal,
+            Orientation = Orientation.Vertical,
             SplitterWidth = 7,
-            // Do not set SplitterDistance or panel minimums before the control
-            // receives its final layout size. WinForms validates these values
-            // against a zero-sized SplitContainer during form construction.
             BackColor = Color.FromArgb(55, 55, 55)
         };
-        leftRoot.Controls.Add(workspaceVertical, 0, 0);
+        leftRoot.Controls.Add(mainWorkspace, 0, 0);
+        SetInitialSplitterDistance(mainWorkspace, 360, 260, 520);
 
-        // Apply splitter constraints only after the form has been shown and
-        // the docked SplitContainer has a real client size.
-        Shown += (_, _) =>
+        var remoteHost = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(17, 17, 17) };
+        var directAccessScroll = new Panel
         {
-            if (workspaceVertical.IsDisposed || !workspaceVertical.IsHandleCreated)
-                return;
-
-            var availableHeight = workspaceVertical.ClientSize.Height - workspaceVertical.SplitterWidth;
-            const int panel1Minimum = 96;
-            const int panel2Minimum = 220;
-
-            if (availableHeight < panel1Minimum + panel2Minimum)
-            {
-                // Small/early layouts: keep startup safe and let the user resize later.
-                workspaceVertical.Panel1MinSize = 0;
-                workspaceVertical.Panel2MinSize = 0;
-                workspaceVertical.SplitterDistance = Math.Max(0, availableHeight / 2);
-                return;
-            }
-
-            workspaceVertical.Panel1MinSize = panel1Minimum;
-            workspaceVertical.Panel2MinSize = panel2Minimum;
-            var maximumDistance = availableHeight - panel2Minimum;
-            workspaceVertical.SplitterDistance = Math.Clamp(156, panel1Minimum, maximumDistance);
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
+            BackColor = Color.FromArgb(12, 12, 12),
+            Padding = new Padding(3)
         };
+        mainWorkspace.Panel1.Controls.Add(remoteHost);
+        mainWorkspace.Panel2.Controls.Add(directAccessScroll);
 
-        var commandGroups = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, BackColor = BackColor, Padding = new Padding(0, 2, 0, 5) };
+        var directStack = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            BackColor = directAccessScroll.BackColor,
+            Padding = new Padding(4),
+            Margin = Padding.Empty
+        };
+        directAccessScroll.Controls.Add(directStack);
+
+        void FitDirectSections()
+        {
+            var width = Math.Max(480, directAccessScroll.ClientSize.Width - 24);
+            directStack.Width = width;
+            foreach (Control item in directStack.Controls)
+                item.Width = Math.Max(440, width - 12);
+        }
+        directAccessScroll.SizeChanged += (_, _) => FitDirectSections();
+
+        Panel CreateDirectSection(string caption, int height)
+        {
+            var section = new Panel
+            {
+                Height = height,
+                Width = Math.Max(440, directAccessScroll.ClientSize.Width - 24),
+                BackColor = Color.FromArgb(20, 20, 20),
+                Margin = new Padding(3, 3, 3, 7),
+                Padding = new Padding(5)
+            };
+            var body = new Panel { Dock = DockStyle.Fill, BackColor = section.BackColor, Padding = new Padding(2, 3, 2, 2) };
+            var heading = new Label
+            {
+                Text = caption,
+                Dock = DockStyle.Top,
+                Height = 30,
+                ForeColor = Color.FromArgb(135, 195, 230),
+                Font = new Font("Segoe UI Semibold", 10F),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(5, 0, 0, 0)
+            };
+            section.Controls.Add(body);
+            section.Controls.Add(heading);
+            directStack.Controls.Add(section);
+            return body;
+        }
+
+        void MovePageContents(TabPage page, Control host)
+        {
+            foreach (Control child in page.Controls.Cast<Control>().ToArray())
+            {
+                page.Controls.Remove(child);
+                host.Controls.Add(child);
+            }
+            workspaceTabs.TabPages.Remove(page);
+            page.Dispose();
+        }
+
+        var commandGroups = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 5,
+            RowCount = 1,
+            BackColor = Color.FromArgb(20, 20, 20),
+            Padding = new Padding(0, 2, 0, 5)
+        };
         for (var i = 0; i < 5; i++) commandGroups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
-        workspaceVertical.Panel1.Controls.Add(commandGroups);
 
         Panel MakeGroup(string title, Color accent)
         {
@@ -204,18 +255,41 @@ internal sealed partial class MainForm
         GroupButton(screen, "Открепить экран", DetachScrcpy);
         GroupButton(screen, "Закрепить экран", AttachScrcpy);
 
+        // Build the existing feature modules once, then move their actual controls
+        // into one scrollable surface. Their command handlers and data grids stay intact.
         workspaceTabs.Dock = DockStyle.Fill;
         workspaceTabs.Appearance = TabAppearance.Normal;
         workspaceTabs.SizeMode = TabSizeMode.Normal;
-        workspaceVertical.Panel2.Controls.Add(workspaceTabs);
         BuildRemoteControlTab();
         BuildControlsTab();
         BuildFilesTab();
         BuildAppsTab();
         BuildAiuiTab();
         BuildDiagnosticsTab();
-        BuildHiRokidWorkspace(hiRokidPage);
 
+        var remotePage = workspaceTabs.TabPages.Cast<TabPage>().First(p => p.Text == "Пульт");
+        MovePageContents(remotePage, remoteHost);
+
+        var quickSection = CreateDirectSection("БЫСТРЫЕ ДЕЙСТВИЯ", 160);
+        quickSection.Controls.Add(commandGroups);
+
+        var controlsPage = workspaceTabs.TabPages.Cast<TabPage>().First(p => p.Text == "Управление");
+        MovePageContents(controlsPage, CreateDirectSection("УПРАВЛЕНИЕ УСТРОЙСТВОМ", 215));
+
+        var filesPage = workspaceTabs.TabPages.Cast<TabPage>().First(p => p.Text == "Файлы");
+        MovePageContents(filesPage, CreateDirectSection("ФАЙЛЫ НА ОЧКАХ", 455));
+
+        var appsPage = workspaceTabs.TabPages.Cast<TabPage>().First(p => p.Text == "Приложения");
+        MovePageContents(appsPage, CreateDirectSection("ПРИЛОЖЕНИЯ / APK", 455));
+
+        var aiuiPage = workspaceTabs.TabPages.Cast<TabPage>().First(p => p.Text == "AIUI-агенты");
+        MovePageContents(aiuiPage, CreateDirectSection("AIUI / AIX-АГЕНТЫ", 500));
+
+        var diagnosticsPage = workspaceTabs.TabPages.Cast<TabPage>().First(p => p.Text == "Диагностика");
+        MovePageContents(diagnosticsPage, CreateDirectSection("ДИАГНОСТИКА", 180));
+
+        FitDirectSections();
+        BuildHiRokidWorkspace(hiRokidPage);
         // Рабочая область scrcpy — только изображение экрана, без видимой консоли.
         var screenFrame = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(20, 20, 20), Padding = new Padding(1) };
         var screenHeader = new Panel { Dock = DockStyle.Top, Height = 32, BackColor = Color.FromArgb(32, 32, 32) };
